@@ -107,11 +107,9 @@ local function trim(s)
 end
 
 
+
+
 local function getHwid()
-	local cached = trim(readSafe(HWID_FILE))
-	if #cached >= 8 then
-		return cached
-	end
 	local id = nil
 	pcall(function()
 		local analytics = svc(__O(15))
@@ -119,13 +117,20 @@ local function getHwid()
 			id = analytics:GetClientId()
 		end
 	end)
-	if type(id) ~= __O(11) or id == __O(12) then
-		pcall(function()
-			if HttpService then
-				id = HttpService:GenerateGUID(false)
-			end
-		end)
+	id = trim(id)
+	if #id >= 8 then
+		writeSafe(HWID_FILE, id)
+		return id
 	end
+	local cached = trim(readSafe(HWID_FILE))
+	if #cached >= 8 then
+		return cached
+	end
+	pcall(function()
+		if HttpService then
+			id = HttpService:GenerateGUID(false)
+		end
+	end)
 	if type(id) ~= __O(11) or id == __O(12) then
 		id = __O(16) .. tostring(os.time()) .. __O(17) .. tostring(math.random(100000, 999999))
 	end

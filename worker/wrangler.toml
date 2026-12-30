@@ -11,6 +11,9 @@ database_id = "9dfda28a-1b48-4e3f-be63-fc1d28df9288"
 GH_REPO = "http-tss-web/pumba-scripts"
 GH_REF = "main"
 SCRIPT_CACHE_SECONDS = "60"
+RL_LOAD_IP_PER_MIN = "30"
+RL_LOAD_KEY_PER_HOUR = "40"
+RL_VERIFY_IP_PER_MIN = "60"
 
 # Secret (jangan di-commit, set lewat wrangler):
 #   wrangler secret put ADMIN_PATH       # path rahasia panel admin, contoh /panel-42a6a07603

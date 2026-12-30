@@ -106,6 +106,94 @@ const normKey = (k) => String(k || "").trim().toUpperCase();
 
 const scriptCache = new Map();
 
+// ---------- rate limit (disimpan di D1, biar konsisten antar isolate) ----------
+// Tabel `rate`: k (bucket), c (counter), reset (epoch detik).
+async function rateLimitDb(env, scope, id, limit, windowSec) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const k = `${scope}:${id}`;
+  // increment dulu; kalau bucket sudah lewat, reset ke 1
+  await env.DB.prepare(
+    `INSERT INTO rate (k, c, reset) VALUES (?, 1, ?)
+     ON CONFLICT(k) DO UPDATE SET
+       c = CASE WHEN rate.reset <= ? THEN 1 ELSE rate.c + 1 END,
+       reset = CASE WHEN rate.reset <= ? THEN ? ELSE rate.reset END`
+  )
+    .bind(k, nowSec + windowSec, nowSec, nowSec, nowSec + windowSec)
+    .run();
+  const row = await env.DB.prepare("SELECT c, reset FROM rate WHERE k = ?").bind(k).first();
+  if (!row) return { ok: true };
+  const c = Number(row.c || 0);
+  const reset = Number(row.reset || 0);
+  if (c > limit) {
+    return { ok: false, retryAfter: Math.max(1, reset - nowSec) };
+  }
+  return { ok: true };
+}
+
+// Bersih-bersih bucket kadaluarsa (dipanggil jarang, best-effort)
+async function pruneRate(env) {
+  try {
+    await env.DB.prepare("DELETE FROM rate WHERE reset < ?").bind(Math.floor(Date.now() / 1000)).run();
+  } catch (_) {}
+}
+
+function clientIp(request) {
+  return (
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for") ||
+    "unknown"
+  ).split(",")[0].trim();
+}
+
+// Validasi key + hwid + placeId. Dipakai /load dan /verify.
+async function validateKey(env, body) {
+  const key = normKey(body.key);
+  const hwid = String(body.hwid || "").trim();
+  const placeId = parseInt(body.placeId, 10) || 0;
+
+  if (!key) return { error: "no_key", message: "Key kosong", status: 400 };
+  if (!hwid || hwid.length < 8) {
+    return { error: "hwid_required", message: "HWID tidak terbaca", status: 400 };
+  }
+
+  const row = await env.DB.prepare("SELECT * FROM keys WHERE key = ?").bind(key).first();
+  if (!row) return { error: "invalid_key", message: "Key tidak ditemukan", status: 401 };
+  if (row.banned) return { error: "banned", message: "Key diblokir", status: 403 };
+  if (row.expires_at && row.expires_at < now()) {
+    return { error: "expired", message: "Key sudah kedaluwarsa", status: 403 };
+  }
+  if (row.hwid && row.hwid !== hwid) {
+    return { error: "hwid_mismatch", message: "Key terpakai di perangkat lain", status: 403 };
+  }
+
+  let game = null;
+  if (placeId) {
+    game = await env.DB.prepare("SELECT * FROM games WHERE place_id = ? AND enabled = 1")
+      .bind(placeId)
+      .first();
+    if (!game) {
+      return { error: "unsupported_game", message: "Game ini belum didukung", status: 404 };
+    }
+    if (row.plan && row.plan !== "all" && row.plan !== game.slug) {
+      return {
+        error: "plan_mismatch",
+        message: "Key ini tidak berlaku untuk game ini",
+        status: 403,
+      };
+    }
+  } else {
+    const fallback = await env.DB.prepare("SELECT * FROM games WHERE slug = ? AND enabled = 1")
+      .bind(row.plan === "all" ? "" : row.plan)
+      .first();
+    game = fallback;
+    if (!game) {
+      return { error: "unsupported_game", message: "Game ini belum didukung", status: 404 };
+    }
+  }
+
+  return { key, hwid, placeId, row, game };
+}
+
 function randChunk(n = 4) {
   const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let out = "";
@@ -180,51 +268,31 @@ async function fetchScript(env, slug) {
 }
 
 async function handleLoad(request, env) {
+  const ip = clientIp(request);
+  const ipLimit = parseInt(env.RL_LOAD_IP_PER_MIN || "30", 10) || 30;
+  const rlIp = await rateLimitDb(env, "load-ip", ip, ipLimit, 60);
+  if (Math.random() < 0.05) await pruneRate(env);
+  if (!rlIp.ok) {
+    return json(
+      { ok: false, reason: "rate_limited", message: "Terlalu banyak percobaan, tunggu sebentar" },
+      429
+    );
+  }
+
   const body = await readJson(request);
-  const key = normKey(body.key);
-  const hwid = String(body.hwid || "").trim();
-  const placeId = parseInt(body.placeId, 10) || 0;
+  const v = await validateKey(env, body);
+  if (v.error) return json({ ok: false, reason: v.error, message: v.message }, v.status);
 
-  if (!key) return json({ ok: false, reason: "no_key", message: "Key kosong" }, 400);
-  if (!hwid || hwid.length < 8) {
-    return json({ ok: false, reason: "hwid_required", message: "HWID tidak terbaca" }, 400);
+  const keyLimit = parseInt(env.RL_LOAD_KEY_PER_HOUR || "40", 10) || 40;
+  const rlKey = await rateLimitDb(env, "load-key", v.key, keyLimit, 3600);
+  if (!rlKey.ok) {
+    return json(
+      { ok: false, reason: "rate_limited", message: "Terlalu banyak percobaan, tunggu sebentar" },
+      429
+    );
   }
 
-  const row = await env.DB.prepare("SELECT * FROM keys WHERE key = ?").bind(key).first();
-  if (!row) return json({ ok: false, reason: "invalid_key", message: "Key tidak ditemukan" }, 401);
-  if (row.banned) return json({ ok: false, reason: "banned", message: "Key diblokir" }, 403);
-  if (row.expires_at && row.expires_at < now()) {
-    return json({ ok: false, reason: "expired", message: "Key sudah kedaluwarsa" }, 403);
-  }
-  if (row.hwid && row.hwid !== hwid) {
-    return json({ ok: false, reason: "hwid_mismatch", message: "Key terpakai di perangkat lain" }, 403);
-  }
-
-  let game = null;
-  if (placeId) {
-    game = await env.DB.prepare("SELECT * FROM games WHERE place_id = ? AND enabled = 1")
-      .bind(placeId)
-      .first();
-    if (!game) {
-      return json({ ok: false, reason: "unsupported_game", message: "Game ini belum didukung" }, 404);
-    }
-    if (row.plan && row.plan !== "all" && row.plan !== game.slug) {
-      return json(
-        { ok: false, reason: "plan_mismatch", message: "Key ini tidak berlaku untuk game ini" },
-        403
-      );
-    }
-  } else {
-    const fallback = await env.DB.prepare("SELECT * FROM games WHERE slug = ? AND enabled = 1")
-      .bind(row.plan === "all" ? "" : row.plan)
-      .first();
-    game = fallback;
-    if (!game) {
-      return json({ ok: false, reason: "unsupported_game", message: "Game ini belum didukung" }, 404);
-    }
-  }
-
-  const script = await fetchScript(env, game.slug);
+  const script = await fetchScript(env, v.game.slug);
   if (script.error) {
     return json({ ok: false, reason: script.error, message: script.message }, 502);
   }
@@ -232,10 +300,32 @@ async function handleLoad(request, env) {
   await env.DB.prepare(
     "UPDATE keys SET hwid = COALESCE(hwid, ?), last_used_at = ?, last_place_id = ? WHERE key = ?"
   )
-    .bind(hwid, now(), placeId, key)
+    .bind(v.hwid, now(), v.placeId, v.key)
     .run();
 
+  // Guard verifikasi sudah menyatu di dalam source script (di-merge saat build
+  // lalu diobfuscate), jadi file hasil copy tetap minta verifikasi key+hwid.
   return text(script.body, 200);
+}
+
+// POST /verify  { key, hwid, placeId } -> { ok:true } atau error (dipakai guard di script)
+async function handleVerify(request, env) {
+  const ip = clientIp(request);
+  const ipLimit = parseInt(env.RL_VERIFY_IP_PER_MIN || "60", 10) || 60;
+  const rlIp = await rateLimitDb(env, "verify-ip", ip, ipLimit, 60);
+  if (!rlIp.ok) {
+    return json(
+      { ok: false, reason: "rate_limited", message: "Terlalu banyak percobaan, tunggu sebentar" },
+      429
+    );
+  }
+  const body = await readJson(request);
+  const v = await validateKey(env, body);
+  if (v.error) return json({ ok: false, reason: v.error, message: v.message }, v.status);
+  await env.DB.prepare("UPDATE keys SET last_used_at = ?, last_place_id = ? WHERE key = ?")
+    .bind(now(), v.placeId, v.key)
+    .run();
+  return json({ ok: true, valid: true, now: now() });
 }
 
 async function handleGames(env) {
@@ -409,6 +499,9 @@ export default {
       }
       if (request.method === "POST" && url.pathname === "/load") {
         return await handleLoad(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/verify") {
+        return await handleVerify(request, env);
       }
       if (request.method === "GET" && url.pathname === "/games") {
         return await handleGames(env);
