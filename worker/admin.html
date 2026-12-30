@@ -180,12 +180,25 @@ const $ = (id) => document.getElementById(id);
 
 let cfg = { api: "", token: "" };
 try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (_) {}
+// rapikan config lama (kalau ke-paste …/admin)
+cfg.api = String(cfg.api || "").trim().replace(/\/+$/, "").replace(/\/admin(\/.*)?$/i, "");
+cfg.token = String(cfg.token || "").trim().replace(/^bearer\s+/i, "");
 $("apiBase").value = cfg.api || "";
 $("adminToken").value = cfg.token || "";
 
 function saveCfg() {
-  cfg.api = $("apiBase").value.trim().replace(/\/+$/, "");
-  cfg.token = $("adminToken").value.trim();
+  let base = $("apiBase").value.trim().replace(/\/+$/, "");
+  // user kadang paste URL lengkap (…/admin atau …/admin/keys) -> rapikan ke root
+  base = base.replace(/\/admin(\/.*)?$/i, "");
+  base = base.replace(/\/load$/i, "");
+  base = base.replace(/\/games$/i, "");
+  let token = $("adminToken").value.trim();
+  // buang prefix "Bearer " kalau ikut ke-paste
+  token = token.replace(/^bearer\s+/i, "").trim();
+  $("apiBase").value = base;
+  $("adminToken").value = token;
+  cfg.api = base;
+  cfg.token = token;
   localStorage.setItem(LS, JSON.stringify(cfg));
 }
 
