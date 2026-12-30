@@ -22,3 +22,11 @@ CREATE TABLE IF NOT EXISTS games (
   enabled INTEGER NOT NULL DEFAULT 1,
   updated_at INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS settings (
+  k TEXT PRIMARY KEY,
+  v TEXT
+);
+
+INSERT INTO settings (k, v) VALUES ('get_key_url', '')
+ON CONFLICT(k) DO NOTHING;

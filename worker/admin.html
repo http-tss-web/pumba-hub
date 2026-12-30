@@ -102,6 +102,20 @@
   </section>
 
   <section class="card">
+    <h2>Link Ambil Key</h2>
+    <div class="row">
+      <div style="flex:3 1 380px">
+        <label>Link Discord (dipakai tombol AMBIL KEY di loader)</label>
+        <input id="getKeyUrl" placeholder="https://discord.gg/xxxxxxxx">
+      </div>
+      <div style="flex:0 0 150px; align-self: flex-end">
+        <button id="btnSaveLink">SIMPAN LINK</button>
+      </div>
+    </div>
+    <div id="linkStatus" class="status"></div>
+  </section>
+
+  <section class="card">
     <h2>Buat Key</h2>
     <div class="row">
       <div>
@@ -287,6 +301,7 @@ async function testConn() {
     setStatus("connStatus", "Terhubung. " + (r.keys ? r.keys.length : 0) + " key terbaca (sample).", "ok");
     await loadKeys();
     await loadGames();
+    await loadSettings();
   } catch (e) {
     setStatus("connStatus", "Gagal: " + e.message, "err");
   }
@@ -321,6 +336,17 @@ async function loadKeys() {
     $("keysBody").innerHTML = rows || '<tr><td colspan="7" class="muted">Belum ada key.</td></tr>';
   } catch (e) {
     setStatus("connStatus", "Gagal load key: " + e.message, "err");
+  }
+}
+
+async function loadSettings() {
+  try {
+    const r = await api("/admin/settings", "GET");
+    const url = r.get_key_url || r.discord_url || "";
+    if (url) $("getKeyUrl").value = url;
+    setStatus("linkStatus", url ? "Link aktif: " + url : "Belum ada link (tombol AMBIL KEY akan bilang belum diatur).", url ? "ok" : "");
+  } catch (e) {
+    setStatus("linkStatus", "Gagal load link: " + e.message, "err");
   }
 }
 
@@ -375,6 +401,22 @@ window.delGame = async (placeId) => {
 $("btnSave").onclick = testConn;
 $("btnRefresh").onclick = loadKeys;
 $("adminToken").oninput = updateTokenHint;
+
+$("btnSaveLink").onclick = async () => {
+  saveCfg();
+  const url = $("getKeyUrl").value.trim();
+  if (url && !/^https?:\/\//i.test(url)) {
+    setStatus("linkStatus", "Link harus diawali http:// atau https://", "err");
+    return;
+  }
+  setStatus("linkStatus", "Menyimpan...", "");
+  try {
+    await api("/admin/settings", "POST", { get_key_url: url, discord_url: url });
+    setStatus("linkStatus", url ? "Link tersimpan: " + url : "Link dikosongkan.", "ok");
+  } catch (e) {
+    setStatus("linkStatus", "Gagal: " + e.message, "err");
+  }
+};
 $("search").oninput = () => { clearTimeout(window._st); window._st = setTimeout(loadKeys, 350); };
 
 $("btnCreate").onclick = async () => {

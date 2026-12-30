@@ -189,6 +189,19 @@ async function handleGames(env) {
   return json({ ok: true, games: results || [] });
 }
 
+async function getSetting(env, key) {
+  const row = await env.DB.prepare("SELECT v FROM settings WHERE k = ?").bind(key).first();
+  return row && row.v ? String(row.v) : "";
+}
+
+async function handleConfig(env) {
+  return json({
+    ok: true,
+    get_key_url: await getSetting(env, "get_key_url"),
+    discord_url: await getSetting(env, "discord_url"),
+  });
+}
+
 async function handleAdmin(request, env, url) {
   const path = url.pathname;
   const method = request.method;
@@ -299,6 +312,31 @@ async function handleAdmin(request, env, url) {
     return json({ ok: true, cleared: true });
   }
 
+  if (method === "GET" && path === "/admin/settings") {
+    return json({
+      ok: true,
+      get_key_url: await getSetting(env, "get_key_url"),
+      discord_url: await getSetting(env, "discord_url"),
+    });
+  }
+
+  if (method === "POST" && path === "/admin/settings") {
+    const body = await readJson(request);
+    const out = {};
+    for (const k of ["get_key_url", "discord_url"]) {
+      if (typeof body[k] === "string") {
+        const v = body[k].trim().slice(0, 300);
+        await env.DB.prepare(
+          "INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v"
+        )
+          .bind(k, v)
+          .run();
+        out[k] = v;
+      }
+    }
+    return json({ ok: true, ...out });
+  }
+
   return json({ ok: false, message: "endpoint admin tidak dikenal" }, 404);
 }
 
@@ -317,6 +355,9 @@ export default {
       }
       if (request.method === "GET" && url.pathname === "/games") {
         return await handleGames(env);
+      }
+      if (request.method === "GET" && url.pathname === "/config") {
+        return await handleConfig(env);
       }
       if (request.method === "GET" && url.pathname === "/admin") {
         return new Response(ADMIN_HTML, {
