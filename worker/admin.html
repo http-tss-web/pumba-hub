@@ -92,6 +92,7 @@
       <div style="flex:2 1 260px">
         <label>Admin Token</label>
         <input id="adminToken" type="password" placeholder="ADMIN_TOKEN">
+        <div id="tokenHint" class="muted" style="margin-top:5px">Tempel token di sini</div>
       </div>
       <div style="flex:0 0 130px; align-self: flex-end">
         <button id="btnSave">SIMPAN &amp; TES</button>
@@ -180,11 +181,51 @@ const $ = (id) => document.getElementById(id);
 
 let cfg = { api: "", token: "" };
 try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (_) {}
-// rapikan config lama (kalau ke-paste …/admin)
+// rapikan config lama (kalau ke-paste …/admin atau label token)
 cfg.api = String(cfg.api || "").trim().replace(/\/+$/, "").replace(/\/admin(\/.*)?$/i, "");
-cfg.token = String(cfg.token || "").trim().replace(/^bearer\s+/i, "");
+cfg.token = cleanToken(cfg.token);
 $("apiBase").value = cfg.api || "";
 $("adminToken").value = cfg.token || "";
+updateTokenHint();
+
+function cleanToken(v) {
+  let s = String(v == null ? "" : v).trim();
+  // buang kutip / backtick
+  s = s.replace(/^["'`]+|["'`]+$/g, "").trim();
+  // buang label yang ikut ke-paste: "ADMIN_TOKEN = xxx", "Token: xxx", "Bearer xxx"
+  s = s.replace(/^(admin[_\s-]?token|token|bearer)\s*[:=]?\s*/i, "").trim();
+  s = s.replace(/^bearer\s+/i, "").trim();
+  // kalau masih ada spasi/baris, ambil potongan yang paling mirip token
+  if (/\s/.test(s)) {
+    const parts = s.split(/\s+/).filter(Boolean);
+    const scored = parts.map((p) => ({
+      p: p.replace(/^["'`]+|["'`]+$/g, ""),
+      score: (p.length >= 12 ? 1000 : 0) + p.length,
+    }));
+    scored.sort((a, b) => b.score - a.score);
+    s = scored[0].p;
+  }
+  return s.trim();
+}
+
+function updateTokenHint() {
+  const raw = $("adminToken").value.trim();
+  const clean = cleanToken(raw);
+  const hint = $("tokenHint");
+  if (!hint) return;
+  if (!raw) {
+    hint.textContent = "Tempel token di sini (contoh: pumba-admin-xxxxxxxxxxxxxxxx)";
+    hint.className = "muted";
+    return;
+  }
+  if (clean !== raw) {
+    hint.textContent = "Terdeteksi teks tambahan — token dirapikan jadi " + clean.length + " karakter: " + clean.slice(0, 10) + "..." ;
+    hint.className = "status ok";
+  } else {
+    hint.textContent = clean.length + " karakter";
+    hint.className = "muted";
+  }
+}
 
 function saveCfg() {
   let base = $("apiBase").value.trim().replace(/\/+$/, "");
@@ -192,14 +233,13 @@ function saveCfg() {
   base = base.replace(/\/admin(\/.*)?$/i, "");
   base = base.replace(/\/load$/i, "");
   base = base.replace(/\/games$/i, "");
-  let token = $("adminToken").value.trim();
-  // buang prefix "Bearer " kalau ikut ke-paste
-  token = token.replace(/^bearer\s+/i, "").trim();
+  const token = cleanToken($("adminToken").value);
   $("apiBase").value = base;
   $("adminToken").value = token;
   cfg.api = base;
   cfg.token = token;
   localStorage.setItem(LS, JSON.stringify(cfg));
+  updateTokenHint();
 }
 
 function setStatus(el, msg, kind) {
@@ -334,6 +374,7 @@ window.delGame = async (placeId) => {
 
 $("btnSave").onclick = testConn;
 $("btnRefresh").onclick = loadKeys;
+$("adminToken").oninput = updateTokenHint;
 $("search").oninput = () => { clearTimeout(window._st); window._st = setTimeout(loadKeys, 350); };
 
 $("btnCreate").onclick = async () => {
