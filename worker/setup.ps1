@@ -1,38 +1,149 @@
 # PUMBA HUB - setup Worker (PowerShell)
-# Jalankan dari folder worker/ :  .\setup.ps1
+# Jalankan dari folder worker/:   .\setup.ps1
 # Butuh: Node.js + akun Cloudflare (gratis)
+#
+# Yang dilakukan script ini:
+#   1. login Cloudflare (browser kebuka, klik Allow)
+#   2. buat database D1 kalau belum ada, lalu tulis database_id ke wrangler.toml
+#   3. buat tabel + mapping game
+#   4. set 2 secret (ADMIN_TOKEN, GH_TOKEN)
+#   5. deploy -> print URL Worker
 
 $ErrorActionPreference = "Stop"
+$DB_NAME = "pumba_hub"
 
-Write-Host "== 1. cek wrangler ==" -ForegroundColor Cyan
-npx --yes wrangler --version
+function Step($n, $text) {
+    Write-Host ""
+    Write-Host ("== {0}. {1} ==" -f $n, $text) -ForegroundColor Cyan
+}
 
-Write-Host "`n== 2. login Cloudflare ==" -ForegroundColor Cyan
-Write-Host "Browser akan terbuka. Klik Allow." -ForegroundColor DarkGray
-npx --yes wrangler login
+function Fail($msg) {
+    Write-Host ""
+    Write-Host "GAGAL: $msg" -ForegroundColor Red
+    exit 1
+}
 
-Write-Host "`n== 3. buat database D1 ==" -ForegroundColor Cyan
-Write-Host "Kalau database 'pumba_hub' sudah ada, langkah ini boleh dilewati." -ForegroundColor DarkGray
-npx --yes wrangler d1 create pumba_hub
+# ---------- 0. cek folder & node ----------
+if (-not (Test-Path ".\wrangler.toml")) {
+    Fail "wrangler.toml tidak ada. Jalankan script ini dari folder worker/."
+}
+try {
+    $nodeVer = node --version
+} catch {
+    Fail "Node.js belum terinstall. Install dulu dari https://nodejs.org (pilih LTS), lalu buka PowerShell baru."
+}
+Write-Host "Node.js: $nodeVer"
 
-Write-Host "`n>> Salin 'database_id' dari output di atas ke wrangler.toml (ganti GANTI_DENGAN_DATABASE_ID)" -ForegroundColor Yellow
-Read-Host "Tekan Enter kalau sudah"
+Step 1 "cek wrangler"
+$wv = (npx --yes wrangler --version 2>&1 | Select-Object -Last 1)
+Write-Host "wrangler: $wv"
 
-Write-Host "`n== 4. buat tabel + mapping game ==" -ForegroundColor Cyan
-npx --yes wrangler d1 execute pumba_hub --file=./schema.sql --remote
-npx --yes wrangler d1 execute pumba_hub --file=./seed.sql --remote
+# ---------- 2. login ----------
+Step 2 "login Cloudflare"
+$who = (npx --yes wrangler whoami 2>&1 | Out-String)
+if ($who -match "not authenticated" -or $who -match "You are not authenticated") {
+    Write-Host "Browser akan terbuka. Klik Allow." -ForegroundColor DarkGray
+    npx --yes wrangler login
+} else {
+    Write-Host "Sudah login." -ForegroundColor DarkGray
+}
 
-Write-Host "`n== 5. set secret ==" -ForegroundColor Cyan
-Write-Host "ADMIN_TOKEN  : token bebas, buat login admin panel (contoh: pumba-admin-2026-xyz)" -ForegroundColor DarkGray
-npx --yes wrangler secret put ADMIN_TOKEN
-Write-Host "GH_TOKEN     : GitHub fine-grained PAT, read-only, repo pumba-scripts" -ForegroundColor DarkGray
-npx --yes wrangler secret put GH_TOKEN
+# ---------- 3. database ----------
+Step 3 "database D1"
+$dbId = $null
+$listRaw = (npx --yes wrangler d1 list --json 2>$null | Out-String)
+if ($listRaw) {
+    try {
+        $list = $listRaw | ConvertFrom-Json
+        foreach ($row in $list) {
+            if ($row.name -eq $DB_NAME -or $row.database_name -eq $DB_NAME) {
+                $dbId = $row.uuid
+                if (-not $dbId) { $dbId = $row.id }
+            }
+        }
+    } catch { }
+}
+if ($dbId) {
+    Write-Host "Database '$DB_NAME' sudah ada: $dbId" -ForegroundColor DarkGray
+} else {
+    Write-Host "Membuat database '$DB_NAME'..."
+    $createOut = (npx --yes wrangler d1 create $DB_NAME 2>&1 | Out-String)
+    Write-Host $createOut
+    $m = [regex]::Match($createOut, 'database_id\s*=\s*"([^"]+)"')
+    if ($m.Success) {
+        $dbId = $m.Groups[1].Value
+    } else {
+        $m2 = [regex]::Match($createOut, '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
+        if ($m2.Success) { $dbId = $m2.Value }
+    }
+}
+if (-not $dbId) {
+    Fail "Tidak bisa membaca database_id. Jalankan 'npx wrangler d1 create $DB_NAME' manual, lalu salin database_id ke wrangler.toml."
+}
 
-Write-Host "`n== 6. deploy ==" -ForegroundColor Cyan
-npx --yes wrangler deploy
+$toml = Get-Content ".\wrangler.toml" -Raw
+if ($toml -match 'database_id\s*=\s*"[^"]*"') {
+    $toml = [regex]::Replace($toml, 'database_id\s*=\s*"[^"]*"', ('database_id = "' + $dbId + '"'))
+} else {
+    $toml = $toml -replace '(?m)^binding\s*=\s*"DB"', ('binding = "DB"')
+}
+Set-Content -Path ".\wrangler.toml" -Value $toml -Encoding utf8 -NoNewline
+Write-Host "wrangler.toml diupdate: database_id = $dbId" -ForegroundColor Green
 
-Write-Host "`n== 7. selesai ==" -ForegroundColor Green
-Write-Host "1. Catat URL Worker dari output deploy (https://pumba-hub-api.xxx.workers.dev)" -ForegroundColor Yellow
-Write-Host "2. Buka URL itu + /admin di browser, isi API Base + Admin Token" -ForegroundColor Yellow
-Write-Host "3. Build ulang loader dengan URL Worker:" -ForegroundColor Yellow
-Write-Host "   python ..\sb_scripts\pumba_publish_build.py --api https://<worker-url>" -ForegroundColor Yellow
+# ---------- 4. tabel ----------
+Step 4 "buat tabel + mapping game"
+npx --yes wrangler d1 execute $DB_NAME --file=./schema.sql --remote
+if ($LASTEXITCODE -ne 0) { Fail "schema.sql gagal dijalankan." }
+npx --yes wrangler d1 execute $DB_NAME --file=./seed.sql --remote
+if ($LASTEXITCODE -ne 0) { Fail "seed.sql gagal dijalankan." }
+
+# ---------- 5. secret ----------
+Step 5 "set secret"
+Write-Host "ADMIN_TOKEN = password buat login ke admin panel." -ForegroundColor DarkGray
+Write-Host "  Boleh ketik bebas, contoh: pumba-admin-2026-xyz" -ForegroundColor DarkGray
+$adminToken = Read-Host "  ADMIN_TOKEN"
+if ([string]::IsNullOrWhiteSpace($adminToken)) { Fail "ADMIN_TOKEN tidak boleh kosong." }
+$adminToken = $adminToken.Trim()
+$adminToken | npx --yes wrangler secret put ADMIN_TOKEN
+if ($LASTEXITCODE -ne 0) { Fail "gagal set ADMIN_TOKEN." }
+
+Write-Host ""
+Write-Host "GH_TOKEN = GitHub token buat ambil script dari repo private pumba-scripts." -ForegroundColor DarkGray
+Write-Host "  Bikin di: https://github.com/settings/personal-access-tokens/new" -ForegroundColor DarkGray
+Write-Host "  - Repository access : Only select repositories -> pumba-scripts" -ForegroundColor DarkGray
+Write-Host "  - Permissions       : Contents = Read-only" -ForegroundColor DarkGray
+Write-Host "  - Expiration        : No expiration (atau sesukamu)" -ForegroundColor DarkGray
+$ghToken = Read-Host "  GH_TOKEN"
+if ([string]::IsNullOrWhiteSpace($ghToken)) { Fail "GH_TOKEN tidak boleh kosong." }
+$ghToken = $ghToken.Trim()
+$ghToken | npx --yes wrangler secret put GH_TOKEN
+if ($LASTEXITCODE -ne 0) { Fail "gagal set GH_TOKEN." }
+
+# ---------- 6. deploy ----------
+Step 6 "deploy"
+$deployOut = (npx --yes wrangler deploy 2>&1 | Out-String)
+Write-Host $deployOut
+$urlMatch = [regex]::Match($deployOut, 'https://[a-zA-Z0-9._-]+\.workers\.dev')
+if (-not $urlMatch.Success) {
+    Fail "Deploy selesai tapi URL Worker tidak terbaca. Cek output di atas."
+}
+$workerUrl = $urlMatch.Value.TrimEnd("/")
+
+# ---------- 7. ringkasan ----------
+Write-Host ""
+Write-Host "==================================================" -ForegroundColor Green
+Write-Host " SELESAI" -ForegroundColor Green
+Write-Host "==================================================" -ForegroundColor Green
+Write-Host ""
+Write-Host "URL Worker   : $workerUrl"
+Write-Host "Admin panel  : $workerUrl/admin"
+Write-Host "Admin token  : (yang tadi kamu ketik)"
+Write-Host ""
+Write-Host "Langkah berikutnya:" -ForegroundColor Yellow
+Write-Host "  1. Buka $workerUrl/admin di browser" -ForegroundColor Yellow
+Write-Host "  2. Isi API Base = $workerUrl" -ForegroundColor Yellow
+Write-Host "  3. Isi Admin Token = yang tadi kamu ketik, klik SIMPAN & TES" -ForegroundColor Yellow
+Write-Host "  4. Klik GENERATE buat bikin key pertama" -ForegroundColor Yellow
+Write-Host ""
+Write-Host "  Lalu kirim URL Worker ini ke aku supaya loader di-build ulang." -ForegroundColor Yellow
+Write-Host ""

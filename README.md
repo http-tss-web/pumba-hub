@@ -59,6 +59,18 @@ Cara cepat (PowerShell, dari folder `worker/`):
 .\setup.ps1
 ```
 
+Script itu otomatis:
+
+1. Cek Node.js + wrangler
+2. Login Cloudflare (browser kebuka, klik Allow)
+3. Bikin database D1 `pumba_hub` + tulis `database_id` ke `wrangler.toml`
+4. Jalankan `schema.sql` + `seed.sql`
+5. Minta 2 secret:
+   - `ADMIN_TOKEN` — password buat login admin panel (ketik bebas)
+   - `GH_TOKEN` — GitHub fine-grained PAT: repo `pumba-scripts` saja, permission **Contents: Read-only**
+     (bikin di https://github.com/settings/personal-access-tokens/new)
+6. Deploy, lalu print **URL Worker**
+
 Atau manual:
 
 ```powershell
