@@ -3,8 +3,13 @@
 Roblox script hub (Solara executor). Loader + key system + multi-game support.
 
 - **Loader** : https://raw.githubusercontent.com/http-tss-web/pumba-hub/main/loader/loader.lua
-- **API**    : https://pumba-hub-api.pumba-hub.workers.dev
-- **Web**    : https://pumba-hub-api.pumba-hub.workers.dev (cuma halaman welcome)
+- **API**    : https://pumba-hub-api.pages.dev  (cadangan: https://pumba-hub-api.pumba-hub.workers.dev)
+- **Web**    : https://pumba-hub-api.pages.dev (cuma halaman welcome)
+
+> Loader & guard nyoba **dua host** berurutan: `*.pages.dev` dulu, lalu
+> `*.workers.dev`. Alasannya: sebagian ISP/DNS (mis. Indonesia) menghijack
+> `*.workers.dev` ke IP lain, jadi request dari Roblox/Solara timeout.
+> `*.pages.dev` nggak kena. Logic kedua host sama persis (satu kode Worker).
 
 ## Cara pakai
 
@@ -104,17 +109,41 @@ wrangler deploy
 
 Setelah deploy, URL Worker kelihatan di output (contoh `https://pumba-hub-api.<subdomain>.workers.dev`).
 
-Terakhir, build ulang loader dengan URL Worker itu:
+### 4b. Deploy host cadangan (Cloudflare Pages, `*.pages.dev`)
+
+Wajib kalau target user di jaringan yang memblokir `*.workers.dev` (mis. Indonesia).
 
 ```powershell
-python ..\sb_scripts\pumba_publish_build.py --api https://<worker-url>
+cd worker\pages
+
+# sekali saja: buat project Pages (--force = pakai Pages klasik, bukan delegasi ke Workers)
+npx wrangler pages project create pumba-hub-api --production-branch main --force
+
+# secret SAMA seperti Worker
+npx wrangler pages secret put ADMIN_PATH  --project-name pumba-hub-api
+npx wrangler pages secret put ADMIN_TOKEN --project-name pumba-hub-api
+npx wrangler pages secret put GH_TOKEN    --project-name pumba-hub-api
+
+# deploy (ulangi tiap ganti kode Worker)
+npx wrangler pages deploy dist --project-name pumba-hub-api --branch main
+```
+
+Hasilnya: `https://pumba-hub-api.pages.dev` — logic sama persis (D1 + secrets
+yang sama), jadi key/HWID/panel admin langsung jalan tanpa setup ulang.
+
+Terakhir, build ulang loader dengan kedua URL:
+
+```powershell
+python ..\sb_scripts\pumba_publish_build.py --prometheus `
+  --api https://pumba-hub-api.pages.dev `
+  --api-fallback https://pumba-hub-api.<subdomain>.workers.dev
 ```
 
 lalu push `loader/loader.lua` yang baru.
 
 ## Web publik
 
-Buka `https://<worker-url>/` → cuma halaman **"Welcome to PUMBA HUB"**. Tidak ada data, tidak ada form, tidak ada link ke panel.
+Buka `https://pumba-hub-api.pages.dev/` → cuma halaman **"Welcome to PUMBA HUB"**. Tidak ada data, tidak ada form, tidak ada link ke panel.
 
 ## Admin panel (rahasia)
 
@@ -124,7 +153,7 @@ Panel admin **tidak** ada di `/admin`. Path-nya diambil dari secret `ADMIN_PATH`
 - Path admin tidak ditulis di repo (secret Worker), jadi orang tidak bisa menebak.
 - Di dalam panel tetap ada lapisan kedua: header `Authorization: Bearer <ADMIN_TOKEN>`.
 
-Buka `https://<worker-url><ADMIN_PATH>` di browser.
+Buka `https://pumba-hub-api.pages.dev<ADMIN_PATH>` di browser.
 
 - Isi **API Base** = URL Worker, **Admin Token** = `ADMIN_TOKEN`.
 - **Buat Key**: pilih plan (`all` / `chop_egg`), durasi hari (0 = permanen), jumlah, catatan.
@@ -192,7 +221,7 @@ git clone --depth 1 https://github.com/prometheus-lua/Prometheus.git sb_tmp\Prom
 Build:
 
 ```powershell
-python sb_scripts\pumba_publish_build.py --prometheus --api "https://pumba-hub-api.pumba-hub.workers.dev"
+python sb_scripts\pumba_publish_build.py --prometheus --api "https://pumba-hub-api.pages.dev" --api-fallback "https://pumba-hub-api.pumba-hub.workers.dev"
 python sb_scripts\pumba_publish_build.py --prometheus --prom-loader   # loader ikut di-obf (opsional)
 python sb_scripts\pumba_publish_build.py --prometheus --prom-config sb_scripts\pumba_prom_light.lua
 ```
