@@ -8,7 +8,8 @@ local T={
 	"dae97780e070db142a","cff86488e0","c4eb6c8b","dcc3468af770f913","dcc35691f771f704","c5e5628a","ddef7d91c97ffe042f","d9","dde37189e0","d9df48a7c43ea0072c5173a5da13ce52fbb727c6e02ba859775b25bbf129e001a6ec6a8bf120","daff67","c2cf5cc5c951db280d1f2aa5f533e379ccd82593",
 	"ddef7d91c76be8152c51","cae66a96e0","d1","c4cb56b0ce55dd2f637442dc","ddef7d91c771e4","c2ef7ca7ea66","d9df48a7c433c4391b672adde124fa10d1d25dbd","dcc35584e17af50f24","dafe6491f06d","c2ef7cc5e77bf0142e1f63ecd41dd148e2e1648b","c5e5628ceb","c5c542accb",
 	"ceef71aee067","c8c747acc93ed7241a","c2ef7cc5f17bee122a5277e4d75ccd49e6e76491ec6dbc052a1f77e0cb1dcc5ae2eb71c5ec70f54f630e27eedc058200a9bb2595e06cfd0f245466f197","c4cf48a0d757d732021129ab","c2ef7cc5e87fef082b1f6ceaca13cc5a","c4ef6b82ed6bfe142d586ea5ca19d04becf82bcbab","e6e1","ecf877","ccf8778af724bc","eeeb6284e93ef6002f5e69bf","e5e56481e06cbc17","a9e77089e477b041335366e6dc35c600",
-	"c2ef7cc5f37ff008271327e8dc11d75cfdaa7686f777ec156d1129","e0e47384e977f83e285a7e","ecf2758cf77bf8","ebeb6b8be07a","c5e36b8ea56ef90c215a6becd812825fece67088a57af500374a75","c5e36b8ea57af51222536eeb9917c71deae66c95e771fd13270527","cbef698ca575f918635b6ebf99","e0e4638a","e2ef7cc5f17bee122a5277e4d75cd45ce5e361c9a574fd0d22516eeb990fc14fe0fa71","e2ef7cc5f17bee122a5277e4d75cc654fde56984ee24","eeeb6284e93ef1042e5d72e4cd5cf774a9e1609c","ecf8778af724",
+	"d0c550b7cb5fd124","c8da4cbac75fcf24635d62e9cc118259e0eb7190f73ef808635368e4dd19d01ca9c8708ce97abc142f5e69e2835cd244fde26a8ba56ee90c215e58f5cc1ece54fae25a87f077f0056d4f7ea59451c34de0aa6d91f16eef5b6c103bf2d60ec958fba77097e920","c2ef7cc5f37ff008271327e8dc11d75cfdaa7686f777ec156d1129","e0e47384e977f83e285a7e","ecf2758cf77bf8","ebeb6b8be07a","c5e36b8ea56ef90c215a6becd812825fece67088a57af500374a75","c5e36b8ea57af51222536eeb9917c71deae66c95e771fd13270527","cbef698ca575f918635b6ebf99","e0e4638a","e2ef7cc5f17bee122a5277e4d75cd45ce5e361c9a574fd0d22516eeb990fc14fe0fa71","e2ef7cc5f17bee122a5277e4d75cc654fde56984ee24",
+	"eeeb6284e93ef1042e5d72e4cd5cf774a9e1609c","ecf8778af724",
 }
 local C={}
 local KB={}
@@ -578,6 +579,10 @@ end
 
 local function main()
 	say(__O(83) .. LOADER_VER .. __O(84) .. tostring(game.PlaceId))
+	if API_BASE == __O(12) or API_BASE:find(__O(85), 1, true) then
+		say(__O(86))
+		return
+	end
 	local hwid = getHwid()
 	local saved = trim(readSafe(KEY_FILE))
 	local holder = { ui = nil }
@@ -586,7 +591,7 @@ local function main()
 		local src, reason, message = fetchScript(key, hwid)
 		if src then
 			writeSafe(KEY_FILE, key)
-			setStatus(__O(85), __O(79))
+			setStatus(__O(87), __O(79))
 			if holder.ui then
 				holder.ui.destroy()
 			end
@@ -594,7 +599,7 @@ local function main()
 			start(src)
 			return
 		end
-		if reason == __O(86) or reason == __O(87) or reason == __O(88) then
+		if reason == __O(88) or reason == __O(89) or reason == __O(90) then
 			clearSavedKey()
 		end
 		setStatus(reasonText(reason, message), __O(80))
@@ -603,7 +608,7 @@ local function main()
 	local function onGetKey(setStatus)
 		local url = tostring(GET_KEY_URL or __O(12))
 		if url == __O(12) then
-			setStatus(__O(89), __O(80))
+			setStatus(__O(91), __O(80))
 			return
 		end
 		local copied = false
@@ -614,20 +619,20 @@ local function main()
 			end
 		end)
 		if copied then
-			setStatus(__O(90) .. url, __O(79))
+			setStatus(__O(92) .. url, __O(79))
 		else
-			setStatus(__O(91) .. url, __O(92))
+			setStatus(__O(93) .. url, __O(94))
 		end
 	end
 
 	if saved ~= __O(12) then
 		local src, reason, message = fetchScript(saved, hwid)
 		if src then
-			say(__O(93))
+			say(__O(95))
 			return start(src)
 		end
-		say(__O(94), tostring(reason), tostring(message))
-		if reason == __O(86) or reason == __O(87) or reason == __O(88) then
+		say(__O(96), tostring(reason), tostring(message))
+		if reason == __O(88) or reason == __O(89) or reason == __O(90) then
 			clearSavedKey()
 			saved = __O(12)
 		end
@@ -641,11 +646,11 @@ local function main()
 
 	holder.ui = buildKeyUI(__O(12), __O(70), doLogin, onGetKey)
 	if holder.ui == nil then
-		say(__O(95))
+		say(__O(97))
 	end
 end
 
 local ok, err = pcall(main)
 if not ok then
-	say(__O(96), err)
+	say(__O(98), err)
 end

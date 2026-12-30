@@ -53,6 +53,14 @@ Script `main/` **tidak** ada di repo ini. Worker mengambil dari repo private `pu
 
 Butuh: Node.js, akun Cloudflare (gratis), `wrangler`.
 
+Cara cepat (PowerShell, dari folder `worker/`):
+
+```powershell
+.\setup.ps1
+```
+
+Atau manual:
+
 ```powershell
 npm install -g wrangler
 wrangler login
@@ -75,6 +83,14 @@ wrangler deploy
 ```
 
 Setelah deploy, URL Worker kelihatan di output (contoh `https://pumba-hub-api.<subdomain>.workers.dev`).
+
+Terakhir, build ulang loader dengan URL Worker itu:
+
+```powershell
+python ..\sb_scripts\pumba_publish_build.py --api https://<worker-url>
+```
+
+lalu push `loader/loader.lua` yang baru.
 
 ## Admin panel
 
