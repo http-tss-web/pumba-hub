@@ -5,7 +5,7 @@ compatibility_date = "2026-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "pumba_hub"
-database_id = "GANTI_DENGAN_DATABASE_ID"
+database_id = "9dfda28a-1b48-4e3f-be63-fc1d28df9288"
 
 [vars]
 GH_REPO = "http-tss-web/pumba-scripts"
