@@ -77,7 +77,7 @@ Script itu otomatis:
 3. Bikin database D1 `pumba_hub` + tulis `database_id` ke `wrangler.toml`
 4. Jalankan `schema.sql` + `seed.sql`
 5. Minta 3 secret:
-   - `ADMIN_PATH` — path rahasia panel admin (Enter = dibuat acak, contoh `/panel-42a6a07603`)
+   - `ADMIN_PATH` — path rahasia panel admin (Enter = dibuat acak, contoh `/panel-xxxxxxxxxxxx`)
    - `ADMIN_TOKEN` — password buat login admin panel (ketik bebas)
    - `GH_TOKEN` — GitHub fine-grained PAT: repo `pumba-scripts` saja, permission **Contents: Read-only**
      (bikin di https://github.com/settings/personal-access-tokens/new)
@@ -99,7 +99,7 @@ wrangler d1 execute pumba_hub --file=./schema.sql --remote
 wrangler d1 execute pumba_hub --file=./seed.sql --remote
 
 # 3. secret (JANGAN commit)
-wrangler secret put ADMIN_PATH       # path rahasia panel admin, contoh /panel-42a6a07603
+wrangler secret put ADMIN_PATH       # path rahasia panel admin, contoh /panel-xxxxxxxxxxxx
 wrangler secret put ADMIN_TOKEN      # token buat admin panel
 wrangler secret put GH_TOKEN         # fine-grained PAT, read-only, repo pumba-scripts
 
@@ -147,7 +147,7 @@ Buka `https://pumba-hub-api.pages.dev/` → cuma halaman **"Welcome to PUMBA HUB
 
 ## Admin panel (rahasia)
 
-Panel admin **tidak** ada di `/admin`. Path-nya diambil dari secret `ADMIN_PATH` (contoh `/panel-42a6a07603`).
+Panel admin **tidak** ada di `/admin`. Path-nya diambil dari secret `ADMIN_PATH` (contoh `/panel-xxxxxxxxxxxx`).
 
 - Kalau `ADMIN_PATH` belum di-set → semua path admin balas `404`, panel mati total.
 - Path admin tidak ditulis di repo (secret Worker), jadi orang tidak bisa menebak.

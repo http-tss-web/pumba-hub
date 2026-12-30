@@ -16,7 +16,7 @@ RL_LOAD_KEY_PER_HOUR = "40"
 RL_VERIFY_IP_PER_MIN = "60"
 
 # Secret (jangan di-commit, set lewat wrangler):
-#   wrangler secret put ADMIN_PATH       # path rahasia panel admin, contoh /panel-42a6a07603
+#   wrangler secret put ADMIN_PATH       # path rahasia panel admin, contoh /panel-xxxxxxxxxxxx
 #   wrangler secret put ADMIN_TOKEN      # token login admin panel
 #   wrangler secret put GH_TOKEN         # fine-grained PAT, read-only, repo pumba-scripts
 #
