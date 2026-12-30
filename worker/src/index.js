@@ -1,22 +1,78 @@
-// PUMBA HUB - Key API (Cloudflare Worker + D1)
+﻿// PUMBA HUB - Key API (Cloudflare Worker + D1)
 // Endpoint publik:
+//   GET  /                                         -> halaman "Welcome to PUMBA HUB"
 //   POST /load     { key, hwid, placeId, gameId }  -> body = source Lua (text/plain)
 //   GET  /games                                     -> daftar game yang didukung
+//   GET  /config                                    -> link ambil key (publik)
 //   GET  /health
-//   GET  /admin                                     -> admin panel (HTML)
-// Endpoint admin (header: Authorization: Bearer <ADMIN_TOKEN>):
-//   GET    /admin/keys?limit=100&q=
-//   POST   /admin/keys            { plan, days, count, note }
-//   POST   /admin/keys/ban        { key, banned }
-//   POST   /admin/keys/reset-hwid { key }
-//   POST   /admin/keys/expiry     { key, days }        (days=0 -> permanent)
-//   DELETE /admin/keys            { key }
-//   GET    /admin/games
-//   POST   /admin/games           { placeId, slug, name, enabled }
-//   DELETE /admin/games           { placeId }
-//   POST   /admin/purge-cache
+// Panel admin (rahasia, path diambil dari secret ADMIN_PATH):
+//   GET  <ADMIN_PATH>                               -> admin panel (HTML)
+//   Endpoint admin (header: Authorization: Bearer <ADMIN_TOKEN>):
+//   GET    <ADMIN_PATH>/keys?limit=100&q=
+//   POST   <ADMIN_PATH>/keys            { plan, days, count, note }
+//   POST   <ADMIN_PATH>/keys/ban        { key, banned }
+//   POST   <ADMIN_PATH>/keys/reset-hwid { key }
+//   POST   <ADMIN_PATH>/keys/expiry     { key, days }   (days=0 -> permanent)
+//   DELETE <ADMIN_PATH>/keys            { key }
+//   GET    <ADMIN_PATH>/games
+//   POST   <ADMIN_PATH>/games           { placeId, slug, name, enabled }
+//   DELETE <ADMIN_PATH>/games           { placeId }
+//   GET    <ADMIN_PATH>/settings
+//   POST   <ADMIN_PATH>/settings        { get_key_url, discord_url }
+//   POST   <ADMIN_PATH>/purge-cache
 
 import ADMIN_HTML from "./admin_html.js";
+
+const WELCOME_HTML = `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PUMBA HUB</title>
+<style>
+  :root { --bg:#0d090a; --card:#171112; --stroke:#3a2a2c; --text:#f4f0f1; --dim:#9e8f92; --accent:#e5484d; }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; min-height:100vh; display:grid; place-items:center;
+    background:radial-gradient(circle at 50% 0%, #1d1012 0%, var(--bg) 55%);
+    color:var(--text); font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .wrap { text-align:center; padding:28px; }
+  .logo {
+    width:64px; height:64px; margin:0 auto 22px; border-radius:16px;
+    background:var(--card); border:1px solid var(--stroke);
+    display:grid; place-items:center; font-weight:900; font-size:30px; color:var(--accent);
+    box-shadow:0 0 42px rgba(229,72,77,.16);
+  }
+  h1 { margin:0; font-size:26px; font-weight:800; letter-spacing:.6px; }
+  h1 span { color:var(--accent); }
+  p { margin:12px 0 0; font-size:13px; color:var(--dim); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="logo">P</div>
+    <h1>Welcome to <span>PUMBA HUB</span></h1>
+    <p>Script hub untuk Solara.</p>
+  </div>
+</body>
+</html>`;
+
+const html = (body, status = 200) =>
+  new Response(body, {
+    status,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+  });
+
+// Path panel admin diambil dari secret ADMIN_PATH (contoh: "/x7k2-pumba-panel").
+// Kalau secret belum di-set -> panel admin mati total (semua path admin -> 404).
+function adminPath(env) {
+  const raw = String(env.ADMIN_PATH || "").trim().toLowerCase();
+  if (!raw) return "";
+  let p = raw.startsWith("/") ? raw : "/" + raw;
+  p = p.replace(/\/+$/, "");
+  return p;
+}
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -202,11 +258,12 @@ async function handleConfig(env) {
   });
 }
 
-async function handleAdmin(request, env, url) {
-  const path = url.pathname;
+async function handleAdmin(request, env, url, base) {
+  const full = url.pathname.toLowerCase();
+  const path = full.slice(base.length) || "/";
   const method = request.method;
 
-  if (method === "GET" && path === "/admin/keys") {
+  if (method === "GET" && path === "/keys") {
     const limit = Math.min(parseInt(url.searchParams.get("limit") || "200", 10) || 200, 1000);
     const q = (url.searchParams.get("q") || "").trim();
     let stmt;
@@ -222,7 +279,7 @@ async function handleAdmin(request, env, url) {
     return json({ ok: true, keys: results || [], now: now() });
   }
 
-  if (method === "POST" && path === "/admin/keys") {
+  if (method === "POST" && path === "/keys") {
     const body = await readJson(request);
     const plan = String(body.plan || "all").trim() || "all";
     const days = parseInt(body.days || "0", 10) || 0;
@@ -242,7 +299,7 @@ async function handleAdmin(request, env, url) {
     return json({ ok: true, created });
   }
 
-  if (method === "POST" && path === "/admin/keys/ban") {
+  if (method === "POST" && path === "/keys/ban") {
     const body = await readJson(request);
     const key = normKey(body.key);
     const banned = body.banned ? 1 : 0;
@@ -251,7 +308,7 @@ async function handleAdmin(request, env, url) {
     return json({ ok: true, key, banned: !!banned });
   }
 
-  if (method === "POST" && path === "/admin/keys/reset-hwid") {
+  if (method === "POST" && path === "/keys/reset-hwid") {
     const body = await readJson(request);
     const key = normKey(body.key);
     if (!key) return json({ ok: false, message: "key kosong" }, 400);
@@ -259,7 +316,7 @@ async function handleAdmin(request, env, url) {
     return json({ ok: true, key, hwid: null });
   }
 
-  if (method === "POST" && path === "/admin/keys/expiry") {
+  if (method === "POST" && path === "/keys/expiry") {
     const body = await readJson(request);
     const key = normKey(body.key);
     const days = parseInt(body.days || "0", 10) || 0;
@@ -269,7 +326,7 @@ async function handleAdmin(request, env, url) {
     return json({ ok: true, key, expires_at: exp });
   }
 
-  if (method === "DELETE" && path === "/admin/keys") {
+  if (method === "DELETE" && path === "/keys") {
     const body = await readJson(request);
     const key = normKey(body.key);
     if (!key) return json({ ok: false, message: "key kosong" }, 400);
@@ -277,12 +334,12 @@ async function handleAdmin(request, env, url) {
     return json({ ok: true, key, deleted: true });
   }
 
-  if (method === "GET" && path === "/admin/games") {
+  if (method === "GET" && path === "/games") {
     const { results } = await env.DB.prepare("SELECT * FROM games ORDER BY name").all();
     return json({ ok: true, games: results || [] });
   }
 
-  if (method === "POST" && path === "/admin/games") {
+  if (method === "POST" && path === "/games") {
     const body = await readJson(request);
     const placeId = parseInt(body.placeId, 10) || 0;
     const slug = String(body.slug || "").trim();
@@ -299,7 +356,7 @@ async function handleAdmin(request, env, url) {
     return json({ ok: true, placeId, slug, name, enabled: !!enabled });
   }
 
-  if (method === "DELETE" && path === "/admin/games") {
+  if (method === "DELETE" && path === "/games") {
     const body = await readJson(request);
     const placeId = parseInt(body.placeId, 10) || 0;
     if (!placeId) return json({ ok: false, message: "placeId wajib" }, 400);
@@ -307,12 +364,12 @@ async function handleAdmin(request, env, url) {
     return json({ ok: true, placeId, deleted: true });
   }
 
-  if (method === "POST" && path === "/admin/purge-cache") {
+  if (method === "POST" && path === "/purge-cache") {
     scriptCache.clear();
     return json({ ok: true, cleared: true });
   }
 
-  if (method === "GET" && path === "/admin/settings") {
+  if (method === "GET" && path === "/settings") {
     return json({
       ok: true,
       get_key_url: await getSetting(env, "get_key_url"),
@@ -320,7 +377,7 @@ async function handleAdmin(request, env, url) {
     });
   }
 
-  if (method === "POST" && path === "/admin/settings") {
+  if (method === "POST" && path === "/settings") {
     const body = await readJson(request);
     const out = {};
     for (const k of ["get_key_url", "discord_url"]) {
@@ -359,17 +416,21 @@ export default {
       if (request.method === "GET" && url.pathname === "/config") {
         return await handleConfig(env);
       }
-      if (request.method === "GET" && url.pathname === "/admin") {
-        return new Response(ADMIN_HTML, {
-          status: 200,
-          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
-        });
+      if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
+        return html(WELCOME_HTML);
       }
-      if (url.pathname.startsWith("/admin")) {
-        if (!isAdmin(request, env)) {
-          return json({ ok: false, message: "unauthorized" }, 401);
+      const ap = adminPath(env);
+      if (ap) {
+        const lower = url.pathname.toLowerCase();
+        if (lower === ap || lower.startsWith(ap + "/")) {
+          if (request.method === "GET" && (lower === ap || lower === ap + "/")) {
+            return html(ADMIN_HTML);
+          }
+          if (!isAdmin(request, env)) {
+            return json({ ok: false, message: "unauthorized" }, 401);
+          }
+          return await handleAdmin(request, env, url, ap);
         }
-        return await handleAdmin(request, env, url);
       }
       return json({ ok: false, message: "not found" }, 404);
     } catch (err) {

@@ -6,7 +6,7 @@
 #   1. login Cloudflare (browser kebuka, klik Allow)
 #   2. buat database D1 kalau belum ada, lalu tulis database_id ke wrangler.toml
 #   3. buat tabel + mapping game
-#   4. set 2 secret (ADMIN_TOKEN, GH_TOKEN)
+#   4. set 3 secret (ADMIN_PATH, ADMIN_TOKEN, GH_TOKEN)
 #   5. deploy -> print URL Worker
 
 $ErrorActionPreference = "Stop"
@@ -99,6 +99,21 @@ if ($LASTEXITCODE -ne 0) { Fail "seed.sql gagal dijalankan." }
 
 # ---------- 5. secret ----------
 Step 5 "set secret"
+Write-Host ""
+Write-Host "ADMIN_PATH = path rahasia buat buka admin panel." -ForegroundColor DarkGray
+Write-Host "  Kalau dikosongkan, script ini bikin otomatis (disarankan)." -ForegroundColor DarkGray
+$adminPath = Read-Host "  ADMIN_PATH (Enter = acak)"
+if ([string]::IsNullOrWhiteSpace($adminPath)) {
+    $seg = ([guid]::NewGuid().ToString("N").Substring(0,10))
+    $adminPath = "/panel-$seg"
+}
+$adminPath = $adminPath.Trim()
+if (-not $adminPath.StartsWith("/")) { $adminPath = "/" + $adminPath }
+$adminPath = $adminPath.TrimEnd("/")
+$adminPath | npx --yes wrangler secret put ADMIN_PATH
+if ($LASTEXITCODE -ne 0) { Fail "gagal set ADMIN_PATH." }
+
+Write-Host ""
 Write-Host "ADMIN_TOKEN = password buat login ke admin panel." -ForegroundColor DarkGray
 Write-Host "  Boleh ketik bebas, contoh: pumba-admin-2026-xyz" -ForegroundColor DarkGray
 $adminToken = Read-Host "  ADMIN_TOKEN"
@@ -136,11 +151,12 @@ Write-Host " SELESAI" -ForegroundColor Green
 Write-Host "==================================================" -ForegroundColor Green
 Write-Host ""
 Write-Host "URL Worker   : $workerUrl"
-Write-Host "Admin panel  : $workerUrl/admin"
+Write-Host "Web publik   : $workerUrl"
+Write-Host "Admin panel  : $workerUrl$adminPath   <- RAHASIA, jangan dibagi"
 Write-Host "Admin token  : (yang tadi kamu ketik)"
 Write-Host ""
 Write-Host "Langkah berikutnya:" -ForegroundColor Yellow
-Write-Host "  1. Buka $workerUrl/admin di browser" -ForegroundColor Yellow
+Write-Host "  1. Buka $workerUrl$adminPath di browser" -ForegroundColor Yellow
 Write-Host "  2. Isi API Base = $workerUrl" -ForegroundColor Yellow
 Write-Host "  3. Isi Admin Token = yang tadi kamu ketik, klik SIMPAN & TES" -ForegroundColor Yellow
 Write-Host "  4. Klik GENERATE buat bikin key pertama" -ForegroundColor Yellow

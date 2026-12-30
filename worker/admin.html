@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
@@ -76,7 +76,7 @@
 <header>
   <div class="logo">P</div>
   <div>
-    <h1>PUMBA <span>HUB</span> — Admin</h1>
+    <h1>PUMBA <span>HUB</span> â€” Admin</h1>
     <div class="sub">KEY MANAGEMENT</div>
   </div>
 </header>
@@ -193,14 +193,27 @@
 const LS = "pumba_admin_cfg";
 const $ = (id) => document.getElementById(id);
 
+// Panel ini disajikan di path rahasia (secret ADMIN_PATH).
+// Path itu dipakai sebagai prefix semua request admin.
+const ADMIN_BASE = location.pathname.replace(/\/+$/, "");
+
 let cfg = { api: "", token: "" };
 try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (_) {}
-// rapikan config lama (kalau ke-paste …/admin atau label token)
-cfg.api = String(cfg.api || "").trim().replace(/\/+$/, "").replace(/\/admin(\/.*)?$/i, "");
+cfg.api = cleanBase(cfg.api);
 cfg.token = cleanToken(cfg.token);
 $("apiBase").value = cfg.api || "";
 $("adminToken").value = cfg.token || "";
 updateTokenHint();
+
+function cleanBase(v) {
+  let s = String(v == null ? "" : v).trim().replace(/\/+$/, "");
+  // kalau user paste URL lengkap (termasuk path panel), buang path-nya -> simpan origin saja
+  if (ADMIN_BASE && s.toLowerCase().endsWith(ADMIN_BASE.toLowerCase())) {
+    s = s.slice(0, s.length - ADMIN_BASE.length).replace(/\/+$/, "");
+  }
+  s = s.replace(/\/(load|games|config|health)$/i, "");
+  return s;
+}
 
 function cleanToken(v) {
   let s = String(v == null ? "" : v).trim();
@@ -233,7 +246,7 @@ function updateTokenHint() {
     return;
   }
   if (clean !== raw) {
-    hint.textContent = "Terdeteksi teks tambahan — token dirapikan jadi " + clean.length + " karakter: " + clean.slice(0, 10) + "..." ;
+    hint.textContent = "Terdeteksi teks tambahan â€” token dirapikan jadi " + clean.length + " karakter: " + clean.slice(0, 10) + "..." ;
     hint.className = "status ok";
   } else {
     hint.textContent = clean.length + " karakter";
@@ -242,11 +255,7 @@ function updateTokenHint() {
 }
 
 function saveCfg() {
-  let base = $("apiBase").value.trim().replace(/\/+$/, "");
-  // user kadang paste URL lengkap (…/admin atau …/admin/keys) -> rapikan ke root
-  base = base.replace(/\/admin(\/.*)?$/i, "");
-  base = base.replace(/\/load$/i, "");
-  base = base.replace(/\/games$/i, "");
+  let base = cleanBase($("apiBase").value);
   const token = cleanToken($("adminToken").value);
   $("apiBase").value = base;
   $("adminToken").value = token;
@@ -264,7 +273,7 @@ function setStatus(el, msg, kind) {
 
 async function api(path, method, body) {
   if (!cfg.api) throw new Error("API base belum diisi");
-  const res = await fetch(cfg.api + path, {
+  const res = await fetch(cfg.api + ADMIN_BASE + path, {
     method: method || "GET",
     headers: {
       "content-type": "application/json",
@@ -297,7 +306,7 @@ async function testConn() {
   saveCfg();
   setStatus("connStatus", "Menghubungi " + cfg.api + " ...", "");
   try {
-    const r = await api("/admin/keys?limit=1", "GET");
+    const r = await api("/keys?limit=1", "GET");
     setStatus("connStatus", "Terhubung. " + (r.keys ? r.keys.length : 0) + " key terbaca (sample).", "ok");
     await loadKeys();
     await loadGames();
@@ -310,7 +319,7 @@ async function testConn() {
 async function loadKeys() {
   const q = $("search").value.trim();
   try {
-    const r = await api("/admin/keys?limit=300" + (q ? "&q=" + encodeURIComponent(q) : ""), "GET");
+    const r = await api("/keys?limit=300" + (q ? "&q=" + encodeURIComponent(q) : ""), "GET");
     const rows = (r.keys || []).map((k) => {
       const expired = k.expires_at && k.expires_at < (r.now || Date.now() / 1000);
       let pill = '<span class="pill ok">AKTIF</span>';
@@ -341,7 +350,7 @@ async function loadKeys() {
 
 async function loadSettings() {
   try {
-    const r = await api("/admin/settings", "GET");
+    const r = await api("/settings", "GET");
     const url = r.get_key_url || r.discord_url || "";
     if (url) $("getKeyUrl").value = url;
     setStatus("linkStatus", url ? "Link aktif: " + url : "Belum ada link (tombol AMBIL KEY akan bilang belum diatur).", url ? "ok" : "");
@@ -352,7 +361,7 @@ async function loadSettings() {
 
 async function loadGames() {
   try {
-    const r = await api("/admin/games", "GET");
+    const r = await api("/games", "GET");
     const rows = (r.games || []).map((g) => `<tr>
       <td class="mono">${esc(g.place_id)}</td>
       <td class="key">${esc(g.slug)}</td>
@@ -370,31 +379,31 @@ async function loadGames() {
 }
 
 window.resetHwid = async (key) => {
-  try { await api("/admin/keys/reset-hwid", "POST", { key }); await loadKeys(); }
+  try { await api("/keys/reset-hwid", "POST", { key }); await loadKeys(); }
   catch (e) { setStatus("connStatus", "Gagal reset: " + e.message, "err"); }
 };
 window.setExpiry = async (key) => {
   const days = prompt("Set expiry berapa hari dari sekarang? (0 = permanen)", "30");
   if (days === null) return;
-  try { await api("/admin/keys/expiry", "POST", { key, days: parseInt(days, 10) || 0 }); await loadKeys(); }
+  try { await api("/keys/expiry", "POST", { key, days: parseInt(days, 10) || 0 }); await loadKeys(); }
   catch (e) { setStatus("connStatus", "Gagal set expiry: " + e.message, "err"); }
 };
 window.toggleBan = async (key, banned) => {
-  try { await api("/admin/keys/ban", "POST", { key, banned: !!banned }); await loadKeys(); }
+  try { await api("/keys/ban", "POST", { key, banned: !!banned }); await loadKeys(); }
   catch (e) { setStatus("connStatus", "Gagal ban: " + e.message, "err"); }
 };
 window.delKey = async (key) => {
   if (!confirm("Hapus key " + key + "?")) return;
-  try { await api("/admin/keys", "DELETE", { key }); await loadKeys(); }
+  try { await api("/keys", "DELETE", { key }); await loadKeys(); }
   catch (e) { setStatus("connStatus", "Gagal hapus: " + e.message, "err"); }
 };
 window.toggleGame = async (placeId, slug, name, enabled) => {
-  try { await api("/admin/games", "POST", { placeId, slug, name, enabled: !!enabled }); await loadGames(); }
+  try { await api("/games", "POST", { placeId, slug, name, enabled: !!enabled }); await loadGames(); }
   catch (e) { setStatus("gameStatus", "Gagal: " + e.message, "err"); }
 };
 window.delGame = async (placeId) => {
   if (!confirm("Hapus mapping place " + placeId + "?")) return;
-  try { await api("/admin/games", "DELETE", { placeId }); await loadGames(); }
+  try { await api("/games", "DELETE", { placeId }); await loadGames(); }
   catch (e) { setStatus("gameStatus", "Gagal: " + e.message, "err"); }
 };
 
@@ -411,7 +420,7 @@ $("btnSaveLink").onclick = async () => {
   }
   setStatus("linkStatus", "Menyimpan...", "");
   try {
-    await api("/admin/settings", "POST", { get_key_url: url, discord_url: url });
+    await api("/settings", "POST", { get_key_url: url, discord_url: url });
     setStatus("linkStatus", url ? "Link tersimpan: " + url : "Link dikosongkan.", "ok");
   } catch (e) {
     setStatus("linkStatus", "Gagal: " + e.message, "err");
@@ -423,7 +432,7 @@ $("btnCreate").onclick = async () => {
   saveCfg();
   setStatus("createStatus", "Membuat key...", "");
   try {
-    const r = await api("/admin/keys", "POST", {
+    const r = await api("/keys", "POST", {
       plan: $("newPlan").value,
       days: parseInt($("newDays").value, 10) || 0,
       count: parseInt($("newCount").value, 10) || 1,
@@ -445,7 +454,7 @@ $("btnAddGame").onclick = async () => {
   saveCfg();
   setStatus("gameStatus", "Menyimpan...", "");
   try {
-    await api("/admin/games", "POST", {
+    await api("/games", "POST", {
       placeId: parseInt($("gPlace").value, 10) || 0,
       slug: $("gSlug").value.trim(),
       name: $("gName").value.trim(),

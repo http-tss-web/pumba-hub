@@ -13,5 +13,8 @@ GH_REF = "main"
 SCRIPT_CACHE_SECONDS = "60"
 
 # Secret (jangan di-commit, set lewat wrangler):
-#   wrangler secret put ADMIN_TOKEN
-#   wrangler secret put GH_TOKEN
+#   wrangler secret put ADMIN_PATH       # path rahasia panel admin, contoh /panel-42a6a07603
+#   wrangler secret put ADMIN_TOKEN      # token login admin panel
+#   wrangler secret put GH_TOKEN         # fine-grained PAT, read-only, repo pumba-scripts
+#
+# Tanpa ADMIN_PATH: panel admin mati (semua path admin -> 404), web cuma halaman welcome.

@@ -4,7 +4,7 @@ Roblox script hub (Solara executor). Loader + key system + multi-game support.
 
 - **Loader** : https://raw.githubusercontent.com/http-tss-web/pumba-hub/main/loader/loader.lua
 - **API**    : https://pumba-hub-api.pumba-hub.workers.dev
-- **Admin**  : https://pumba-hub-api.pumba-hub.workers.dev/admin
+- **Web**    : https://pumba-hub-api.pumba-hub.workers.dev (cuma halaman welcome)
 
 ## Cara pakai
 
@@ -69,11 +69,12 @@ Script itu otomatis:
 2. Login Cloudflare (browser kebuka, klik Allow)
 3. Bikin database D1 `pumba_hub` + tulis `database_id` ke `wrangler.toml`
 4. Jalankan `schema.sql` + `seed.sql`
-5. Minta 2 secret:
+5. Minta 3 secret:
+   - `ADMIN_PATH` — path rahasia panel admin (Enter = dibuat acak, contoh `/panel-42a6a07603`)
    - `ADMIN_TOKEN` — password buat login admin panel (ketik bebas)
    - `GH_TOKEN` — GitHub fine-grained PAT: repo `pumba-scripts` saja, permission **Contents: Read-only**
      (bikin di https://github.com/settings/personal-access-tokens/new)
-6. Deploy, lalu print **URL Worker**
+6. Deploy, lalu print **URL Worker** + **path admin rahasia**
 
 Atau manual:
 
@@ -91,6 +92,7 @@ wrangler d1 execute pumba_hub --file=./schema.sql --remote
 wrangler d1 execute pumba_hub --file=./seed.sql --remote
 
 # 3. secret (JANGAN commit)
+wrangler secret put ADMIN_PATH       # path rahasia panel admin, contoh /panel-42a6a07603
 wrangler secret put ADMIN_TOKEN      # token buat admin panel
 wrangler secret put GH_TOKEN         # fine-grained PAT, read-only, repo pumba-scripts
 
@@ -108,14 +110,25 @@ python ..\sb_scripts\pumba_publish_build.py --api https://<worker-url>
 
 lalu push `loader/loader.lua` yang baru.
 
-## Admin panel
+## Web publik
 
-Buka `https://<worker-url>/admin` di browser.
+Buka `https://<worker-url>/` → cuma halaman **"Welcome to PUMBA HUB"**. Tidak ada data, tidak ada form, tidak ada link ke panel.
+
+## Admin panel (rahasia)
+
+Panel admin **tidak** ada di `/admin`. Path-nya diambil dari secret `ADMIN_PATH` (contoh `/panel-42a6a07603`).
+
+- Kalau `ADMIN_PATH` belum di-set → semua path admin balas `404`, panel mati total.
+- Path admin tidak ditulis di repo (secret Worker), jadi orang tidak bisa menebak.
+- Di dalam panel tetap ada lapisan kedua: header `Authorization: Bearer <ADMIN_TOKEN>`.
+
+Buka `https://<worker-url><ADMIN_PATH>` di browser.
 
 - Isi **API Base** = URL Worker, **Admin Token** = `ADMIN_TOKEN`.
 - **Buat Key**: pilih plan (`all` / `chop_egg`), durasi hari (0 = permanen), jumlah, catatan.
 - **Daftar Key**: cari key/hwid, reset HWID, ubah expiry, ban/unban, hapus.
 - **Game Mapping**: tambah `PlaceId` → `slug` (nama file di `main/<slug>.lua`), on/off, hapus.
+- **Link Ambil Key**: link Discord yang dipakai tombol AMBIL KEY di loader.
 
 Admin panel disimpan di browser (localStorage), token tidak pernah ikut ke repo.
 
@@ -125,18 +138,20 @@ Publik:
 
 | Method | Path | Keterangan |
 |---|---|---|
+| GET | `/` | halaman "Welcome to PUMBA HUB" |
 | POST | `/load` | body `{key, hwid, placeId}` → 200 = source Lua, 4xx = JSON `{ok:false, reason, message}` |
 | GET | `/games` | daftar game aktif |
+| GET | `/config` | link ambil key (dipakai loader) |
 | GET | `/health` | cek hidup |
 
 Reason error: `no_key`, `invalid_key`, `expired`, `banned`, `hwid_required`, `hwid_mismatch`, `unsupported_game`, `plan_mismatch`, `script_missing`, `rate_limited`.
 
-Admin (header `Authorization: Bearer <ADMIN_TOKEN>`): `/admin/keys`, `/admin/keys/ban`, `/admin/keys/reset-hwid`, `/admin/keys/expiry`, `/admin/games`, `/admin/purge-cache`.
+Admin (header `Authorization: Bearer <ADMIN_TOKEN>`, semua di bawah `<ADMIN_PATH>`): `/keys`, `/keys/ban`, `/keys/reset-hwid`, `/keys/expiry`, `/games`, `/settings`, `/purge-cache`.
 
 ## Update script
 
 1. Build ulang `main/<slug>.lua` (obfuscated) → push ke repo private `pumba-scripts`.
-2. Tunggu cache Worker habis (default 60 detik) atau `POST /admin/purge-cache`.
+2. Tunggu cache Worker habis (default 60 detik) atau `POST <ADMIN_PATH>/purge-cache`.
 
 Loader tidak perlu di-update kalau cuma ganti isi script.
 
