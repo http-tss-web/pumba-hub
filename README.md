@@ -197,6 +197,69 @@ Admin (header `Authorization: Bearer <ADMIN_TOKEN>`, semua di bawah `<ADMIN_PATH
 
 Loader tidak perlu di-update kalau cuma ganti isi script.
 
+## Nambah game baru
+
+Satu key berlaku untuk semua game (plan `all`), jadi nggak perlu bikin key baru
+tiap nambah game — cukup daftarkan game-nya.
+
+**1. Taruh source script**
+
+`sb_scripts\pumba_<slug>.lua` — satu file, self-contained (logic + UI PUMBA
+menyatu, tanpa `require`). Contoh: `sb_scripts\pumba_pet_sim.lua` untuk slug
+`pet_sim`.
+
+Guard key **otomatis di-prepend** saat build, jadi script baru langsung kena
+key-gate + HWID tanpa kerja tambahan. Jangan tulis guard sendiri.
+
+**2. Daftarkan game di panel admin**
+
+Buka `https://pumba-hub-api.pages.dev<ADMIN_PATH>` → bagian **Game Mapping**:
+
+| Kolom | Isi |
+|---|---|
+| PlaceId | `game.PlaceId` game itu (angka) |
+| Slug | nama file tanpa `.lua`, mis. `pet_sim` |
+| Nama Game | bebas, buat tampilan |
+
+Lalu **TAMBAH**. (Alternatif via API: `POST <ADMIN_PATH>/games {placeId, slug, name, enabled}`)
+
+**3. Build**
+
+```powershell
+python sb_scripts\pumba_publish_build.py --prometheus --game pet_sim
+```
+
+Hasil: `pumba_publish_scripts\main\pet_sim.lua` (obfuscated, guard menyatu).
+Beberapa game sekaligus: `--game pet_sim,other_game`. Tanpa `--game` = `chop_egg`.
+
+**4. Push repo private**
+
+```powershell
+cd pumba_publish_scripts
+git add -A; git commit -m "add pet_sim"; git push
+```
+
+**5. Purge cache**
+
+```powershell
+curl -X POST -H "Authorization: Bearer <ADMIN_TOKEN>" "https://pumba-hub-api.pages.dev<ADMIN_PATH>/purge-cache"
+```
+
+Atau tunggu 60 detik (cache Worker).
+
+**6. Tes**
+
+Masuk ke game itu di Roblox → jalankan loader yang sama. Loader baca
+`game.PlaceId`, Worker cari slug-nya di tabel `games`, lalu kirim
+`main/<slug>.lua`. Key lama (plan `all`) langsung jalan.
+
+Kalau mau key khusus satu game: di panel **Buat Key** pilih plan sesuai slug
+(dropdown-nya otomatis ikut daftar Game Mapping).
+
+**Catatan:** loader **tidak perlu** di-build ulang saat nambah game — mapping
+game ada di D1, bukan di loader. Build ulang loader cuma kalau ganti URL API,
+link Discord, atau kode loader.
+
 ## Obfuscator
 
 Ada 3 pilihan di `sb_scripts/pumba_publish_build.py`:

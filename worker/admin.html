@@ -373,6 +373,15 @@ async function loadGames() {
       </div></td>
     </tr>`).join("");
     $("gamesBody").innerHTML = rows || '<tr><td colspan="5" class="muted">Belum ada game.</td></tr>';
+    // Plan / Game dropdown ikut daftar game (nggak perlu edit HTML tiap nambah game)
+    const sel = $("newPlan");
+    if (sel) {
+      const cur = sel.value;
+      const opts = ['<option value="all">all (semua game)</option>']
+        .concat((r.games || []).map((g) => `<option value="${esc(g.slug)}">${esc(g.slug)} — ${esc(g.name)}</option>`));
+      sel.innerHTML = opts.join("");
+      if (cur && (cur === "all" || (r.games || []).some((g) => g.slug === cur))) sel.value = cur;
+    }
   } catch (e) {
     setStatus("gameStatus", "Gagal load game: " + e.message, "err");
   }
