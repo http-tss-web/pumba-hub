@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PUMBA HUB - Admin Keys</title>
+<style>
+  :root {
+    --bg: #0d090a; --panel: #171112; --card: #1d1819; --stroke: #3a2a2c;
+    --text: #f4f0f1; --dim: #9e8f92; --accent: #e5484d; --accent-hover: #f06267;
+    --ok: #6fd68c; --err: #ff8c8f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 14px;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 16px 22px;
+    border-bottom: 1px solid var(--stroke); background: var(--panel);
+  }
+  .logo {
+    width: 34px; height: 34px; border-radius: 9px; background: var(--card);
+    border: 1px solid var(--stroke); display: grid; place-items: center;
+    font-weight: 900; color: var(--accent); font-size: 18px;
+  }
+  h1 { font-size: 17px; margin: 0; font-weight: 800; letter-spacing: .3px; }
+  h1 span { color: var(--accent); }
+  .sub { font-size: 10px; color: var(--dim); letter-spacing: 1px; margin-top: 2px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 22px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--stroke); border-radius: 14px;
+    padding: 18px; margin-bottom: 18px;
+  }
+  .card h2 { margin: 0 0 14px; font-size: 12px; letter-spacing: 1px; color: #ff9da0; text-transform: uppercase; }
+  label { display: block; font-size: 11px; color: var(--dim); margin-bottom: 5px; }
+  input, select {
+    width: 100%; background: var(--card); border: 1px solid var(--stroke);
+    border-radius: 9px; padding: 10px 12px; color: var(--text); font-size: 13px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > div { flex: 1 1 160px; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 9px;
+    padding: 10px 16px; font-weight: 700; font-size: 12px; letter-spacing: .5px;
+    cursor: pointer; text-transform: uppercase;
+  }
+  button:hover { background: var(--accent-hover); }
+  button.ghost { background: var(--card); color: #ff9da0; border: 1px solid var(--stroke); }
+  button.ghost:hover { background: #241a1b; }
+  button.small { padding: 5px 10px; font-size: 10px; }
+  button.danger { background: #3a1416; color: #ff8c8f; border: 1px solid #5a2023; }
+  button.danger:hover { background: #4d1a1d; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #241a1b; }
+  th { color: var(--dim); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; font-weight: 600; }
+  td.key { font-family: ui-monospace, Consolas, monospace; color: #ff9da0; white-space: nowrap; }
+  td.mono { font-family: ui-monospace, Consolas, monospace; color: var(--dim); font-size: 11px; }
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 10px;
+    font-weight: 700; letter-spacing: .5px;
+  }
+  .pill.ok { background: rgba(111, 214, 140, .14); color: var(--ok); }
+  .pill.err { background: rgba(255, 140, 143, .14); color: var(--err); }
+  .pill.warn { background: rgba(229, 72, 77, .16); color: #ff9da0; }
+  .status { font-size: 12px; margin-top: 12px; min-height: 18px; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .muted { color: var(--dim); font-size: 11px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">P</div>
+  <div>
+    <h1>PUMBA <span>HUB</span> — Admin</h1>
+    <div class="sub">KEY MANAGEMENT</div>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Koneksi</h2>
+    <div class="row">
+      <div style="flex:2 1 320px">
+        <label>API Base (Worker URL)</label>
+        <input id="apiBase" placeholder="https://pumba-hub.xxx.workers.dev">
+      </div>
+      <div style="flex:2 1 260px">
+        <label>Admin Token</label>
+        <input id="adminToken" type="password" placeholder="ADMIN_TOKEN">
+      </div>
+      <div style="flex:0 0 130px; align-self: flex-end">
+        <button id="btnSave">SIMPAN &amp; TES</button>
+      </div>
+    </div>
+    <div id="connStatus" class="status muted">Belum terhubung.</div>
+  </section>
+
+  <section class="card">
+    <h2>Buat Key</h2>
+    <div class="row">
+      <div>
+        <label>Plan / Game</label>
+        <select id="newPlan">
+          <option value="all">all (semua game)</option>
+          <option value="chop_egg">chop_egg</option>
+        </select>
+      </div>
+      <div>
+        <label>Durasi (hari, 0 = permanen)</label>
+        <input id="newDays" type="number" value="30" min="0">
+      </div>
+      <div>
+        <label>Jumlah</label>
+        <input id="newCount" type="number" value="1" min="1" max="200">
+      </div>
+      <div style="flex:2 1 220px">
+        <label>Catatan (opsional)</label>
+        <input id="newNote" placeholder="contoh: pembeli discord #1234">
+      </div>
+      <div style="flex:0 0 130px; align-self: flex-end">
+        <button id="btnCreate">GENERATE</button>
+      </div>
+    </div>
+    <div id="createStatus" class="status"></div>
+    <div id="createResult" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Daftar Key</h2>
+    <div class="row" style="margin-bottom:12px">
+      <div style="flex:1 1 300px">
+        <label>Cari (key / hwid / catatan)</label>
+        <input id="search" placeholder="PUMBA-... atau hwid">
+      </div>
+      <div style="flex:0 0 120px; align-self: flex-end">
+        <button id="btnRefresh" class="ghost">REFRESH</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Key</th><th>Plan</th><th>Status</th><th>Expiry</th>
+            <th>HWID</th><th>Dipakai</th><th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="keysBody">
+          <tr><td colspan="7" class="muted">Belum ada data.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Game Mapping</h2>
+    <div class="row">
+      <div><label>PlaceId</label><input id="gPlace" placeholder="86473586185495"></div>
+      <div><label>Slug (nama file di main/)</label><input id="gSlug" placeholder="chop_egg"></div>
+      <div><label>Nama Game</label><input id="gName" placeholder="Chop a Tree and Grow an Egg"></div>
+      <div style="flex:0 0 130px; align-self: flex-end"><button id="btnAddGame">TAMBAH</button></div>
+    </div>
+    <div id="gameStatus" class="status"></div>
+    <div style="overflow-x:auto; margin-top:12px">
+      <table>
+        <thead><tr><th>PlaceId</th><th>Slug</th><th>Nama</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody id="gamesBody"><tr><td colspan="5" class="muted">Belum ada data.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const LS = "pumba_admin_cfg";
+const $ = (id) => document.getElementById(id);
+
+let cfg = { api: "", token: "" };
+try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (_) {}
+$("apiBase").value = cfg.api || "";
+$("adminToken").value = cfg.token || "";
+
+function saveCfg() {
+  cfg.api = $("apiBase").value.trim().replace(/\/+$/, "");
+  cfg.token = $("adminToken").value.trim();
+  localStorage.setItem(LS, JSON.stringify(cfg));
+}
+
+function setStatus(el, msg, kind) {
+  const node = typeof el === "string" ? $(el) : el;
+  node.textContent = msg || "";
+  node.className = "status " + (kind || "");
+}
+
+async function api(path, method, body) {
+  if (!cfg.api) throw new Error("API base belum diisi");
+  const res = await fetch(cfg.api + path, {
+    method: method || "GET",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer " + cfg.token,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const txt = await res.text();
+  let data = null;
+  try { data = JSON.parse(txt); } catch (_) { data = { raw: txt }; }
+  if (!res.ok) throw new Error((data && (data.message || data.reason)) || ("HTTP " + res.status));
+  return data;
+}
+
+const fmtTime = (s) => {
+  if (!s) return "-";
+  const d = new Date(s * 1000);
+  return d.toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" });
+};
+const daysLeft = (s) => {
+  if (!s) return null;
+  return Math.ceil((s - Date.now() / 1000) / 86400);
+};
+
+function esc(v) {
+  return String(v == null ? "" : v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+async function testConn() {
+  saveCfg();
+  setStatus("connStatus", "Menghubungi " + cfg.api + " ...", "");
+  try {
+    const r = await api("/admin/keys?limit=1", "GET");
+    setStatus("connStatus", "Terhubung. " + (r.keys ? r.keys.length : 0) + " key terbaca (sample).", "ok");
+    await loadKeys();
+    await loadGames();
+  } catch (e) {
+    setStatus("connStatus", "Gagal: " + e.message, "err");
+  }
+}
+
+async function loadKeys() {
+  const q = $("search").value.trim();
+  try {
+    const r = await api("/admin/keys?limit=300" + (q ? "&q=" + encodeURIComponent(q) : ""), "GET");
+    const rows = (r.keys || []).map((k) => {
+      const expired = k.expires_at && k.expires_at < (r.now || Date.now() / 1000);
+      let pill = '<span class="pill ok">AKTIF</span>';
+      if (k.banned) pill = '<span class="pill err">BANNED</span>';
+      else if (expired) pill = '<span class="pill warn">EXPIRED</span>';
+      const left = daysLeft(k.expires_at);
+      const expText = k.expires_at ? fmtTime(k.expires_at) + (left != null ? " (" + left + "h)" : "") : "permanen";
+      return `<tr>
+        <td class="key">${esc(k.key)}</td>
+        <td>${esc(k.plan)}</td>
+        <td>${pill}</td>
+        <td class="mono">${esc(expText)}</td>
+        <td class="mono">${k.hwid ? esc(String(k.hwid).slice(0, 16)) + "..." : "-"}</td>
+        <td class="mono">${k.last_used_at ? fmtTime(k.last_used_at) : "-"}</td>
+        <td><div class="actions">
+          <button class="small ghost" onclick="resetHwid('${esc(k.key)}')">RESET HWID</button>
+          <button class="small ghost" onclick="setExpiry('${esc(k.key)}')">SET 30H</button>
+          <button class="small ghost" onclick="toggleBan('${esc(k.key)}', ${k.banned ? 0 : 1})">${k.banned ? "UNBAN" : "BAN"}</button>
+          <button class="small danger" onclick="delKey('${esc(k.key)}')">HAPUS</button>
+        </div></td>
+      </tr>`;
+    }).join("");
+    $("keysBody").innerHTML = rows || '<tr><td colspan="7" class="muted">Belum ada key.</td></tr>';
+  } catch (e) {
+    setStatus("connStatus", "Gagal load key: " + e.message, "err");
+  }
+}
+
+async function loadGames() {
+  try {
+    const r = await api("/admin/games", "GET");
+    const rows = (r.games || []).map((g) => `<tr>
+      <td class="mono">${esc(g.place_id)}</td>
+      <td class="key">${esc(g.slug)}</td>
+      <td>${esc(g.name)}</td>
+      <td>${g.enabled ? '<span class="pill ok">ON</span>' : '<span class="pill err">OFF</span>'}</td>
+      <td><div class="actions">
+        <button class="small ghost" onclick="toggleGame(${g.place_id}, '${esc(g.slug)}', '${esc(g.name).replace(/'/g, "&#39;")}', ${g.enabled ? 0 : 1})">${g.enabled ? "MATIKAN" : "NYALAKAN"}</button>
+        <button class="small danger" onclick="delGame(${g.place_id})">HAPUS</button>
+      </div></td>
+    </tr>`).join("");
+    $("gamesBody").innerHTML = rows || '<tr><td colspan="5" class="muted">Belum ada game.</td></tr>';
+  } catch (e) {
+    setStatus("gameStatus", "Gagal load game: " + e.message, "err");
+  }
+}
+
+window.resetHwid = async (key) => {
+  try { await api("/admin/keys/reset-hwid", "POST", { key }); await loadKeys(); }
+  catch (e) { setStatus("connStatus", "Gagal reset: " + e.message, "err"); }
+};
+window.setExpiry = async (key) => {
+  const days = prompt("Set expiry berapa hari dari sekarang? (0 = permanen)", "30");
+  if (days === null) return;
+  try { await api("/admin/keys/expiry", "POST", { key, days: parseInt(days, 10) || 0 }); await loadKeys(); }
+  catch (e) { setStatus("connStatus", "Gagal set expiry: " + e.message, "err"); }
+};
+window.toggleBan = async (key, banned) => {
+  try { await api("/admin/keys/ban", "POST", { key, banned: !!banned }); await loadKeys(); }
+  catch (e) { setStatus("connStatus", "Gagal ban: " + e.message, "err"); }
+};
+window.delKey = async (key) => {
+  if (!confirm("Hapus key " + key + "?")) return;
+  try { await api("/admin/keys", "DELETE", { key }); await loadKeys(); }
+  catch (e) { setStatus("connStatus", "Gagal hapus: " + e.message, "err"); }
+};
+window.toggleGame = async (placeId, slug, name, enabled) => {
+  try { await api("/admin/games", "POST", { placeId, slug, name, enabled: !!enabled }); await loadGames(); }
+  catch (e) { setStatus("gameStatus", "Gagal: " + e.message, "err"); }
+};
+window.delGame = async (placeId) => {
+  if (!confirm("Hapus mapping place " + placeId + "?")) return;
+  try { await api("/admin/games", "DELETE", { placeId }); await loadGames(); }
+  catch (e) { setStatus("gameStatus", "Gagal: " + e.message, "err"); }
+};
+
+$("btnSave").onclick = testConn;
+$("btnRefresh").onclick = loadKeys;
+$("search").oninput = () => { clearTimeout(window._st); window._st = setTimeout(loadKeys, 350); };
+
+$("btnCreate").onclick = async () => {
+  saveCfg();
+  setStatus("createStatus", "Membuat key...", "");
+  try {
+    const r = await api("/admin/keys", "POST", {
+      plan: $("newPlan").value,
+      days: parseInt($("newDays").value, 10) || 0,
+      count: parseInt($("newCount").value, 10) || 1,
+      note: $("newNote").value.trim(),
+    });
+    const lines = (r.created || []).map((k) => k.key);
+    $("createResult").innerHTML =
+      '<div class="muted" style="margin-bottom:6px">' + lines.length + " key dibuat:</div>" +
+      '<textarea readonly style="width:100%;height:' + Math.min(200, 24 + lines.length * 20) + 'px;background:var(--card);color:#ff9da0;border:1px solid var(--stroke);border-radius:9px;padding:10px;font-family:ui-monospace,monospace;font-size:12px">' +
+      esc(lines.join("\n")) + "</textarea>";
+    setStatus("createStatus", "OK, " + lines.length + " key dibuat.", "ok");
+    await loadKeys();
+  } catch (e) {
+    setStatus("createStatus", "Gagal: " + e.message, "err");
+  }
+};
+
+$("btnAddGame").onclick = async () => {
+  saveCfg();
+  setStatus("gameStatus", "Menyimpan...", "");
+  try {
+    await api("/admin/games", "POST", {
+      placeId: parseInt($("gPlace").value, 10) || 0,
+      slug: $("gSlug").value.trim(),
+      name: $("gName").value.trim(),
+      enabled: true,
+    });
+    setStatus("gameStatus", "Game ditambahkan.", "ok");
+    $("gPlace").value = ""; $("gSlug").value = ""; $("gName").value = "";
+    await loadGames();
+  } catch (e) {
+    setStatus("gameStatus", "Gagal: " + e.message, "err");
+  }
+};
+
+if (cfg.api && cfg.token) testConn();
+</script>
+</body>
+</html>

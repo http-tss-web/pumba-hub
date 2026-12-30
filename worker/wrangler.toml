@@ -1,0 +1,17 @@
+name = "pumba-hub-api"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pumba_hub"
+database_id = "GANTI_DENGAN_DATABASE_ID"
+
+[vars]
+GH_REPO = "http-tss-web/pumba-scripts"
+GH_REF = "main"
+SCRIPT_CACHE_SECONDS = "60"
+
+# Secret (jangan di-commit, set lewat wrangler):
+#   wrangler secret put ADMIN_TOKEN
+#   wrangler secret put GH_TOKEN

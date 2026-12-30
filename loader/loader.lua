@@ -1,0 +1,651 @@
+local __O=(function()
+local K="898a05e5851e9c61433f0785b97ca23d"
+local T={
+	"e1fe7195f624b34e334a6ae7d851ca48eba45caad04cd2200e7a29f2d60ec958fbf92b81e068","e1fe7195f624b34e245673edcc1e8c5ee6e72a8df16aec4c374c74a8ce19c012f9ff6887e433f414211c60e0cd51c958f0","f9ff6887e441f7043a1173fdcd","f9ff6887e441f4162a5b29f1c108","b8a435cbb5","aa","d2da50a8c75fc141","a9","c1fe7195d67bee172a5c62","efff6b86f177f30f","fafe778ceb79","",
+	"d7af76ce","acf92ec1","dbe87da4eb7ff018375664f6ea19d04be0e960","efeb6989e77fff0a6e","a4","ccf26086f06af313634b6ee1d817824dfce47c84a56cf910365a74f19155","d9c556b1","cae56b91e070e84c174677e0","e8fa7589ec7dfd152a5069aad30fcd53","fdeb6789e0","cbeb6984f67ff241305a75f3dc0e8249e0ee648ea568fd0d2a5b","a6e66a84e1",
+	"e7ef7192ea6cf7","ceeb6284e93ef1042d586ff0db09cc5ae0aa7680f768f913","ecf8778af7","ceeb6284e93eb4","a0","c2ef7cc5f177f800281f63eccd19cf48e2eb6b","c2ef7cc5f66bf8002b1f6ce0dd1dce48feeb7796e4","c2ef7cc5e177fe0d2c546ef7","c2ef7cc5f17bee11225466ec9918cb1df9ef7784eb79f700371f6be4d012","c1dd4ca1a56af505225427f1dc0ec05ceaeb","ceeb6880a577f208635d62e9cc118259e0ee708ef070fb","c2ef7cc5f177f800281f65e0cb10c356fcaa708bf16bf741245e6ae09915cc54",
+	"c2ef7cc5ee71ef0e2d58","ddef7789e472e941215e69fcd817824decf8668ae77ffd0f6f1f73f0d71bc548a9f96087e070e80031","daef7793e06cbc12265b66ebde5cc058fbe76496e472fd096f1f64eadb1d8251e8ed6cc5eb7ff2152a","dae9778cf56abc03265372e89908c74ffaef618ce43ef808634c62f7cf19d0","daef7793e06cbc03265372e89918cb56e6e4638ce26bee003056","ceeb6284e93eea002f5663e4ca158256ecf3","b4da50a8c75fc32c027649","e5e56481f66aee082d5827e2d81bc351","cae57780c26bf5","d9e6649ce06cef","d9e6649ce06cdb142a","d9df48a7c441d43401604bead818c74f",
+	"dae97780e070db142a","cff86488e0","c4eb6c8b","dcc3468af770f913","dcc35691f771f704","c5e5628a","ddef7d91c97ffe042f","d9","dde37189e0","d9df48a7c43ea0072c5173a5da13ce52fbb727c6e02ba859775b25bbf129e001a6ec6a8bf120","daff67","c2cf5cc5c951db280d1f2aa5f533e379ccd82593",
+	"ddef7d91c76be8152c51","cae66a96e0","d1","c4cb56b0ce55dd2f637442dc","ddef7d91c771e4","c2ef7ca7ea66","d9df48a7c433c4391b672adde124fa10d1d25dbd","dcc35584e17af50f24","dafe6491f06d","c2ef7cc5e77bf0142e1f63ecd41dd148e2e1648b","c5e5628ceb","c5c542accb",
+	"ceef71aee067","c8c747acc93ed7241a","c2ef7cc5f17bee122a5277e4d75ccd49e6e76491ec6dbc052a1f77e0cb1dcc5ae2eb71c5ec70f54f630e27eedc058200a9bb2595e06cfd0f245466f197","c4cf48a0d757d732021129ab","c2ef7cc5e87fef082b1f6ceaca13cc5a","c4ef6b82ed6bfe142d586ea5ca19d04becf82bcbab","e6e1","ecf877","ccf8778af724bc","eeeb6284e93ef6002f5e69bf","e5e56481e06cbc17","a9e77089e477b041335366e6dc35c600",
+	"c2ef7cc5f37ff008271327e8dc11d75cfdaa7686f777ec156d1129","e0e47384e977f83e285a7e","ecf2758cf77bf8","ebeb6b8be07a","c5e36b8ea56ef90c215a6becd812825fece67088a57af500374a75","c5e36b8ea57af51222536eeb9917c71deae66c95e771fd13270527","cbef698ca575f918635b6ebf99","e0e4638a","e2ef7cc5f17bee122a5277e4d75cd45ce5e361c9a574fd0d22516eeb990fc14fe0fa71","e2ef7cc5f17bee122a5277e4d75cc654fde56984ee24","eeeb6284e93ef1042e5d72e4cd5cf774a9e1609c","ecf8778af724",
+}
+local C={}
+local KB={}
+for j=1,#K,2 do KB[#KB+1]=tonumber(string.sub(K,j,j+1),16) end
+local KL=#KB
+local BX=(bit32 and bit32.bxor) or function(a,b)
+	local r,p=0,1
+	while a>0 or b>0 do
+		local x,y=a%2,b%2
+		if x~=y then r=r+p end
+		a,b,p=(a-x)/2,(b-y)/2,p*2
+	end
+	return r
+end
+return function(i)
+	local v=C[i]
+	if v then return v end
+	local h=T[i]
+	if not h then return "" end
+	local t={}
+	local pos=0
+	for j=1,#h,2 do
+		pos=pos+1
+		local b=tonumber(string.sub(h,j,j+1),16)
+		t[pos]=string.char(BX(b,KB[(pos-1)%KL+1]))
+	end
+	v=table.concat(t)
+	C[i]=v
+	return v
+end
+end)()
+
+
+
+
+
+
+local API_BASE = __O(1)
+local GET_KEY_URL = __O(2)
+local KEY_FILE = __O(3)
+local HWID_FILE = __O(4)
+local LOADER_VER = __O(5)
+
+local genv = getgenv or function()
+	return _G
+end
+
+local function say(...)
+	local parts = {}
+	for i = 1, select(__O(6), ...) do
+		parts[#parts + 1] = tostring(select(i, ...))
+	end
+	print(__O(7) .. table.concat(parts, __O(8)))
+end
+
+local function svc(name)
+	local ok, s = pcall(function()
+		return game:GetService(name)
+	end)
+	if ok then
+		return s
+	end
+	return nil
+end
+
+local HttpService = svc(__O(9))
+
+local function readSafe(path)
+	if type(isfile) == __O(10) then
+		local ok, exists = pcall(isfile, path)
+		if not ok or not exists then
+			return nil
+		end
+	else
+		return nil
+	end
+	local ok, data = pcall(readfile, path)
+	if ok and type(data) == __O(11) then
+		return data
+	end
+	return nil
+end
+
+local function writeSafe(path, data)
+	if type(writefile) == __O(10) then
+		pcall(writefile, path, data)
+	end
+end
+
+local function trim(s)
+	s = tostring(s or __O(12))
+	s = s:gsub(__O(13), __O(12))
+	s = s:gsub(__O(14), __O(12))
+	return s
+end
+
+
+local function getHwid()
+	local cached = trim(readSafe(HWID_FILE))
+	if #cached >= 8 then
+		return cached
+	end
+	local id = nil
+	pcall(function()
+		local analytics = svc(__O(15))
+		if analytics then
+			id = analytics:GetClientId()
+		end
+	end)
+	if type(id) ~= __O(11) or id == __O(12) then
+		pcall(function()
+			if HttpService then
+				id = HttpService:GenerateGUID(false)
+			end
+		end)
+	end
+	if type(id) ~= __O(11) or id == __O(12) then
+		id = __O(16) .. tostring(os.time()) .. __O(17) .. tostring(math.random(100000, 999999))
+	end
+	id = trim(id)
+	writeSafe(HWID_FILE, id)
+	return id
+end
+
+
+local function getRequestFn()
+	local req = nil
+	pcall(function()
+		req = (syn and syn.request) or request or http_request or (http and http.request)
+	end)
+	if type(req) == __O(10) then
+		return req
+	end
+	return nil
+end
+
+local function postJson(path, tbl)
+	local req = getRequestFn()
+	local body = HttpService:JSONEncode(tbl)
+	if req == nil then
+		return nil, __O(18)
+	end
+	local ok, res = pcall(function()
+		return req({
+			Url = API_BASE .. path,
+			Method = __O(19),
+			Headers = { [__O(20)] = __O(21) },
+			Body = body,
+		})
+	end)
+	if not ok then
+		return nil, tostring(res)
+	end
+	if type(res) ~= __O(22) then
+		return nil, __O(23)
+	end
+	local status = tonumber(res.StatusCode or res.Status) or 0
+	local text = res.Body or res.body or __O(12)
+	return { status = status, body = tostring(text) }
+end
+
+
+
+local function fetchScript(key, hwid)
+	local res, err = postJson(__O(24), {
+		key = key,
+		hwid = hwid,
+		placeId = game.PlaceId,
+		gameId = game.GameId,
+		v = LOADER_VER,
+	})
+	if not res then
+		return nil, __O(25), tostring(err or __O(26))
+	end
+	if res.status == 200 and res.body ~= __O(12) then
+		return res.body, nil, nil
+	end
+	local reason, message = __O(27), __O(28) .. tostring(res.status) .. __O(29)
+	pcall(function()
+		local data = HttpService:JSONDecode(res.body)
+		if type(data) == __O(22) then
+			reason = tostring(data.reason or reason)
+			message = tostring(data.message or data.reason or message)
+		end
+	end)
+	return nil, reason, message
+end
+
+local function clearSavedKey()
+	writeSafe(KEY_FILE, __O(12))
+end
+
+local REASON_TEXT = {
+	invalid_key = __O(30),
+	expired = __O(31),
+	banned = __O(32),
+	hwid_mismatch = __O(33),
+	hwid_required = __O(34),
+	unsupported_game = __O(35),
+	plan_mismatch = __O(36),
+	no_key = __O(37),
+	rate_limited = __O(38),
+	server_error = __O(39),
+	script_missing = __O(40),
+	server_misconfig = __O(41),
+}
+
+local function reasonText(reason, message)
+	if message and message ~= __O(12) and message ~= reason then
+		return message
+	end
+	return REASON_TEXT[reason] or message or __O(42)
+end
+
+
+local function runMain(source)
+	local fn, cerr = loadstring(source, __O(43))
+	if type(fn) ~= __O(10) then
+		return false, tostring(cerr or __O(44))
+	end
+	local ok, rerr = pcall(fn)
+	if not ok then
+		return false, tostring(rerr)
+	end
+	return true
+end
+
+
+local function buildKeyUI(startKey, startStatus, onLogin, onGetKey)
+	local host = nil
+	pcall(function()
+		host = (gethui and gethui()) or svc(__O(45)) or game:GetService(__O(45))
+	end)
+	if host == nil then
+		pcall(function()
+			local plr = svc(__O(46)).LocalPlayer
+			host = plr and plr:FindFirstChild(__O(47))
+		end)
+	end
+	if host == nil then
+		return nil
+	end
+	pcall(function()
+		local old = host:FindFirstChild(__O(48))
+		if old then
+			old:Destroy()
+		end
+	end)
+
+	local ACCENT = Color3.fromRGB(229, 72, 77)
+	local ACCENT_HOVER = Color3.fromRGB(240, 98, 103)
+	local BG = Color3.fromRGB(13, 9, 10)
+	local PANEL = Color3.fromRGB(23, 17, 18)
+	local CARD = Color3.fromRGB(29, 24, 25)
+	local TEXT = Color3.fromRGB(244, 240, 241)
+	local DIM = Color3.fromRGB(158, 143, 146)
+	local STROKE = Color3.fromRGB(58, 42, 44)
+
+	local gui = Instance.new(__O(49))
+	gui.Name = __O(48)
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 200
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = host
+
+	local win = Instance.new(__O(50))
+	win.Name = __O(51)
+	win.Size = UDim2.fromOffset(400, 320)
+	win.Position = UDim2.new(0.5, -200, 0.5, -160)
+	win.BackgroundColor3 = BG
+	win.BackgroundTransparency = 0.03
+	win.BorderSizePixel = 0
+	win.Active = true
+	win.Parent = gui
+
+	local winCorner = Instance.new(__O(52))
+	winCorner.CornerRadius = UDim.new(0, 16)
+	winCorner.Parent = win
+
+	local winStroke = Instance.new(__O(53))
+	winStroke.Color = STROKE
+	winStroke.Thickness = 1
+	winStroke.Transparency = 0.2
+	winStroke.Parent = win
+
+	local function mk(cls, props, parent)
+		local o = Instance.new(cls)
+		for k, v in pairs(props or {}) do
+			o[k] = v
+		end
+		if parent then
+			o.Parent = parent
+		end
+		return o
+	end
+
+	
+	local dragging, dragStart, startPos = false, nil, nil
+	win.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+			dragStart = input.Position
+			startPos = win.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+	win.InputChanged:Connect(function(input)
+		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = input.Position - dragStart
+			win.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	
+	local logoBox = mk(__O(50), {
+		Name = __O(54),
+		Size = UDim2.fromOffset(34, 34),
+		Position = UDim2.fromOffset(16, 14),
+		BackgroundColor3 = CARD,
+		BorderSizePixel = 0,
+	}, win)
+	local lc = mk(__O(52), { CornerRadius = UDim.new(0, 9) }, logoBox)
+	local ls = mk(__O(53), { Color = STROKE, Thickness = 1, Transparency = 0.25 }, logoBox)
+	local logoText = mk(__O(55), {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = __O(56),
+		Font = Enum.Font.GothamBlack,
+		TextSize = 18,
+		TextColor3 = ACCENT,
+	}, logoBox)
+
+	mk(__O(55), {
+		Name = __O(57),
+		Size = UDim2.fromOffset(240, 20),
+		Position = UDim2.fromOffset(60, 15),
+		BackgroundTransparency = 1,
+		Text = __O(58),
+		RichText = true,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 17,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, win)
+
+	mk(__O(55), {
+		Name = __O(59),
+		Size = UDim2.fromOffset(240, 14),
+		Position = UDim2.fromOffset(60, 34),
+		BackgroundTransparency = 1,
+		Text = __O(60) .. LOADER_VER,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 9,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, win)
+
+	local closeBtn = mk(__O(61), {
+		Name = __O(62),
+		Size = UDim2.fromOffset(28, 28),
+		Position = UDim2.new(1, -40, 0, 16),
+		BackgroundColor3 = CARD,
+		BorderSizePixel = 0,
+		Text = __O(63),
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = DIM,
+		AutoButtonColor = false,
+	}, win)
+	mk(__O(52), { CornerRadius = UDim.new(0, 8) }, closeBtn)
+
+	local line = mk(__O(50), {
+		Size = UDim2.new(1, -32, 0, 1),
+		Position = UDim2.fromOffset(16, 60),
+		BackgroundColor3 = STROKE,
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+	}, win)
+
+	mk(__O(55), {
+		Size = UDim2.new(1, -32, 0, 16),
+		Position = UDim2.fromOffset(16, 74),
+		BackgroundTransparency = 1,
+		Text = __O(64),
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		TextColor3 = Color3.fromRGB(255, 157, 160),
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, win)
+
+	local box = mk(__O(65), {
+		Name = __O(66),
+		Size = UDim2.new(1, -32, 0, 40),
+		Position = UDim2.fromOffset(16, 94),
+		BackgroundColor3 = PANEL,
+		BorderSizePixel = 0,
+		Text = tostring(startKey or __O(12)),
+		PlaceholderText = __O(67),
+		PlaceholderColor3 = Color3.fromRGB(110, 96, 98),
+		Font = Enum.Font.GothamMedium,
+		TextSize = 13,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ClearTextOnFocus = false,
+	}, win)
+	mk(__O(52), { CornerRadius = UDim.new(0, 10) }, box)
+	local boxStroke = mk(__O(53), { Color = STROKE, Thickness = 1, Transparency = 0.3 }, box)
+	local boxPad = mk(__O(68), {
+		PaddingLeft = UDim.new(0, 12),
+		PaddingRight = UDim.new(0, 12),
+	}, box)
+
+	local status = mk(__O(55), {
+		Name = __O(69),
+		Size = UDim2.new(1, -32, 0, 30),
+		Position = UDim2.fromOffset(16, 140),
+		BackgroundTransparency = 1,
+		Text = tostring(startStatus or __O(70)),
+		Font = Enum.Font.GothamMedium,
+		TextSize = 11,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+	}, win)
+
+	local login = mk(__O(61), {
+		Name = __O(71),
+		Size = UDim2.new(1, -32, 0, 44),
+		Position = UDim2.fromOffset(16, 182),
+		BackgroundColor3 = ACCENT,
+		BorderSizePixel = 0,
+		Text = __O(72),
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		AutoButtonColor = false,
+	}, win)
+	mk(__O(52), { CornerRadius = UDim.new(0, 10) }, login)
+
+	local getKey = mk(__O(61), {
+		Name = __O(73),
+		Size = UDim2.new(1, -32, 0, 36),
+		Position = UDim2.fromOffset(16, 234),
+		BackgroundColor3 = CARD,
+		BorderSizePixel = 0,
+		Text = __O(74),
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = Color3.fromRGB(255, 157, 160),
+		AutoButtonColor = false,
+	}, win)
+	mk(__O(52), { CornerRadius = UDim.new(0, 10) }, getKey)
+	mk(__O(53), { Color = STROKE, Thickness = 1, Transparency = 0.3 }, getKey)
+
+	mk(__O(55), {
+		Size = UDim2.new(1, -32, 0, 26),
+		Position = UDim2.fromOffset(16, 280),
+		BackgroundTransparency = 1,
+		Text = __O(75),
+		Font = Enum.Font.GothamMedium,
+		TextSize = 10,
+		TextColor3 = Color3.fromRGB(120, 106, 108),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextWrapped = true,
+	}, win)
+
+	local function setStatus(text, color)
+		status.Text = tostring(text or __O(12))
+		if color then
+			status.TextColor3 = color
+		end
+	end
+
+	local busy = false
+	local function setBusy(v)
+		busy = v
+		login.Text = v and __O(76) or __O(72)
+		login.BackgroundTransparency = v and 0.45 or 0
+		login.AutoButtonColor = false
+	end
+
+	local function doLogin()
+		if busy then
+			return
+		end
+		local key = trim(box.Text)
+		if key == __O(12) then
+			setStatus(__O(77), Color3.fromRGB(255, 140, 143))
+			return
+		end
+		setBusy(true)
+		setStatus(__O(78), DIM)
+		task.spawn(function()
+			local ok, err = pcall(onLogin, key, function(text, kind)
+				if kind == __O(79) then
+					setStatus(text, Color3.fromRGB(120, 220, 150))
+				elseif kind == __O(80) then
+					setStatus(text, Color3.fromRGB(255, 140, 143))
+				else
+					setStatus(text, DIM)
+				end
+			end)
+			if not ok then
+				setStatus(__O(81) .. tostring(err), Color3.fromRGB(255, 140, 143))
+			end
+			setBusy(false)
+		end)
+	end
+
+	login.MouseEnter:Connect(function()
+		if not busy then
+			login.BackgroundColor3 = ACCENT_HOVER
+		end
+	end)
+	login.MouseLeave:Connect(function()
+		login.BackgroundColor3 = ACCENT
+	end)
+	login.MouseButton1Click:Connect(doLogin)
+	box.FocusLost:Connect(function(enter)
+		if enter then
+			doLogin()
+		end
+	end)
+	getKey.MouseButton1Click:Connect(function()
+		if type(onGetKey) == __O(10) then
+			pcall(onGetKey, setStatus)
+		end
+	end)
+	closeBtn.MouseButton1Click:Connect(function()
+		pcall(function()
+			gui:Destroy()
+		end)
+	end)
+
+	return {
+		destroy = function()
+			pcall(function()
+				gui:Destroy()
+			end)
+		end,
+		setStatus = setStatus,
+		setBusy = setBusy,
+		setKey = function(k)
+			box.Text = tostring(k or __O(12))
+		end,
+	}
+end
+
+
+local function start(source)
+	local ok, err = runMain(source)
+	if not ok then
+		say(__O(82), err)
+	end
+end
+
+local function main()
+	say(__O(83) .. LOADER_VER .. __O(84) .. tostring(game.PlaceId))
+	local hwid = getHwid()
+	local saved = trim(readSafe(KEY_FILE))
+	local holder = { ui = nil }
+
+	local function doLogin(key, setStatus)
+		local src, reason, message = fetchScript(key, hwid)
+		if src then
+			writeSafe(KEY_FILE, key)
+			setStatus(__O(85), __O(79))
+			if holder.ui then
+				holder.ui.destroy()
+			end
+			task.wait(0.2)
+			start(src)
+			return
+		end
+		if reason == __O(86) or reason == __O(87) or reason == __O(88) then
+			clearSavedKey()
+		end
+		setStatus(reasonText(reason, message), __O(80))
+	end
+
+	local function onGetKey(setStatus)
+		local url = tostring(GET_KEY_URL or __O(12))
+		if url == __O(12) then
+			setStatus(__O(89), __O(80))
+			return
+		end
+		local copied = false
+		pcall(function()
+			if type(setclipboard) == __O(10) then
+				setclipboard(url)
+				copied = true
+			end
+		end)
+		if copied then
+			setStatus(__O(90) .. url, __O(79))
+		else
+			setStatus(__O(91) .. url, __O(92))
+		end
+	end
+
+	if saved ~= __O(12) then
+		local src, reason, message = fetchScript(saved, hwid)
+		if src then
+			say(__O(93))
+			return start(src)
+		end
+		say(__O(94), tostring(reason), tostring(message))
+		if reason == __O(86) or reason == __O(87) or reason == __O(88) then
+			clearSavedKey()
+			saved = __O(12)
+		end
+		local msg = reasonText(reason, message)
+		holder.ui = buildKeyUI(saved, msg, doLogin, onGetKey)
+		if holder.ui then
+			holder.ui.setStatus(msg, Color3.fromRGB(255, 140, 143))
+		end
+		return
+	end
+
+	holder.ui = buildKeyUI(__O(12), __O(70), doLogin, onGetKey)
+	if holder.ui == nil then
+		say(__O(95))
+	end
+end
+
+local ok, err = pcall(main)
+if not ok then
+	say(__O(96), err)
+end
