@@ -43,7 +43,7 @@ Daftar live: `GET https://<worker>/games`
 ## Struktur repo
 
 ```
-loader/loader.lua      -> di-loadstring user (obfuscated)
+loader/loader.lua      -> di-loadstring user (plaintext, gampang di-debug)
 worker/                -> Cloudflare Worker + D1 (key API + admin panel)
   src/index.js
   src/admin_html.js    -> di-generate dari admin.html saat build
@@ -193,26 +193,32 @@ Build:
 
 ```powershell
 python sb_scripts\pumba_publish_build.py --prometheus --api "https://pumba-hub-api.pumba-hub.workers.dev"
-python sb_scripts\pumba_publish_build.py --prometheus --prom-loader   # loader juga
-python sb_scripts\pumba_publish_build.py --prometheus --prom-config sb_scripts\pumba_prom_medium.lua
+python sb_scripts\pumba_publish_build.py --prometheus --prom-loader   # loader ikut di-obf (opsional)
+python sb_scripts\pumba_publish_build.py --prometheus --prom-config sb_scripts\pumba_prom_light.lua
 ```
 
 Config default (`sb_scripts/pumba_prom_vm_compact.lua`): `EncryptStrings` → `Vmify` → `AntiTamper`.
+
+**Loader default-nya plaintext** (tidak diobfuscate). Isinya cuma URL API + link
+Discord, nggak ada rahasia — key dibaca dari file saat runtime. Bikin gampang
+debug & nambah game. Pakai `--prom-loader` / `--lura-loader` kalau memang mau
+loader ikut di-obf.
 
 **Patch data VM (`sb_scripts/pumba_prom_data.lua`)** dipasang otomatis ke
 `sb_tmp/Prometheus/src/prometheus/vm/data.lua` (backup aslinya di `data.lua.orig`).
 Encoder bawaan Prometheus nulis data VM sebagai tabel Lua literal `{id,key,val}` —
 buat `main` itu jadi **13.3 MB**. Patch ini nulis satu string base64 (tabel
-dikelompokkan per id, key array implisit, varint zigzag, + XOR posisi `i*k`) →
-**jauh lebih kecil** dan tetap format `rebuild(x, count, root)` yang sama.
+dikelompokkan per id, key array implisit, varint zigzag, dedup tabel identik,
++ XOR posisi `i*k`) → **jauh lebih kecil** dan tetap format `rebuild(x, count, root)`.
 
 **Catatan ukuran:** Vmify itu mahal, karena semua fungsi dikompilasi jadi
-instruksi register VM. Dengan encoder padat v3: loader 16.8 KB → **~141 KB**.
-`main` (588 KB) → **~4-5 MB**, obfuscate ~25 detik. Karena itu loader **tetap
-lokal** kecuali `--prom-loader`.
+instruksi register VM. Dengan encoder padat v5: `main` (588 KB) → **~2.7 MB**,
+obfuscate ~17 detik, decode VM ~0.7 detik. Bandingkan dengan encoder bawaan
+Prometheus: 13.3 MB dan decode ~4.7 detik.
 
 Kalau butuh yang lebih ringan tanpa VM (string encrypt + constant array + anti
-tamper, ukuran ~4x): pakai `--prom-config sb_scripts/pumba_prom_light.lua`.
+tamper, ukuran ~2.3 MB, decode ~0.06 detik): pakai
+`--prom-config sb_scripts/pumba_prom_light.lua`.
 
 ### Luraph (berbayar)
 
@@ -245,7 +251,7 @@ python pumba_publish_build.py --luraph --lura-opt STATIC_ENVIRONMENT=true
 
 Default: `TARGET_VERSION` dipilih otomatis (`Roblox` diprioritaskan kalau ada di pilihan node), `STATIC_ENVIRONMENT` **tidak** dipaksa aktif (bisa merusak script yang pakai `getfenv`/`setfenv`), `enforceSettings=false` biar opsi non-wajib pakai default server.
 
-`--luraph` meng-obfuscate `main` + `ui`. **Loader tetap lokal** kecuali ditambah `--lura-loader` — loader itu kecil, publik, dan kalau obfuscate-nya rusak semua user kena. Jangan pakai `--lura-loader` sebelum tes di executor.
+`--luraph` meng-obfuscate `main` + `ui`. **Loader plaintext** kecuali ditambah `--lura-loader` — loader itu publik (URL API + link Discord) dan kalau obfuscate-nya rusak semua user kena. Jangan pakai `--lura-loader` sebelum tes di executor.
 
 Luraph v15: hasil = VM bytecode, bukan string XOR. Jauh lebih susah dibaca daripada obfuscator lokal.
 
