@@ -42,6 +42,7 @@ Aturan:
 | Game | PlaceId | Script |
 |---|---|---|
 | Chop a Tree and Grow an Egg | 86473586185495 | `main/chop_egg.lua` |
+| Anime Pixel Legends | 127888232241302 | `main/anime_pixel.lua` |
 
 Daftar live: `GET https://<worker>/games`
 
