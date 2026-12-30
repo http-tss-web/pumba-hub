@@ -97,12 +97,30 @@ local function getHwid()
 end
 
 -- ---------- HTTP ----------
--- Beberapa executor punya request() yang rewel (mis. Solara: error untuk
--- respons besar). Jadi tiap request dicoba lewat beberapa transport berurutan
--- sampai ada yang berhasil:
+-- Beberapa executor punya request() yang rewel:
+--   * Solara: request() nunggu bridge lokalhost yang nggak jawab -> HANG
+--     (pcall TIDAK bisa memotong panggilan yang menggantung)
+--   * sebagian lain: error untuk respons besar
+-- Jadi tiap request dijalankan di task.spawn + dipantau timeout, lalu dicoba
+-- transport lain kalau gagal. Transport yang berhasil diingat (sticky) biar
+-- panggilan berikutnya langsung lewat jalur itu.
 --   1. request / http_request / syn.request   (UNC, standar)
 --   2. game:HttpPost / game:HttpGet           (dipakai Solara)
 -- Hasil normal: { status = <angka>, body = <string> }.
+local PREF = nil -- "unc" | "game" | nil
+local T_UNC = 6 -- detik
+local T_GAME = 25 -- detik (respons /load bisa 2-3 MB)
+
+local function nowSec()
+	local ok, v = pcall(function()
+		return tick()
+	end)
+	if ok and type(v) == "number" then
+		return v
+	end
+	return os.time()
+end
+
 local function normRes(res)
 	if type(res) ~= "table" then
 		return nil, nil
@@ -118,12 +136,55 @@ local function normRes(res)
 	return status, tostring(body)
 end
 
-local function tryUnc(url, method, headers, body)
+-- jalanin fn dengan batas waktu; kalau hang, tinggalin & lapor timeout
+local function runWithTimeout(fn, timeout)
+	local box = { done = false }
+	local spawned = pcall(function()
+		task.spawn(function()
+			local ok, a, b = pcall(fn)
+			box.ok = ok
+			box.a = a
+			box.b = b
+			box.done = true
+		end)
+	end)
+	if not spawned then
+		local ok, a, b = pcall(fn)
+		return ok, a, b
+	end
+	local t0 = nowSec()
+	while not box.done do
+		if nowSec() - t0 >= timeout then
+			return false, "timeout", nil
+		end
+		local okWait = pcall(function()
+			task.wait(0.05)
+		end)
+		if not okWait then
+			break
+		end
+	end
+	if not box.done then
+		local ok, a, b = pcall(fn)
+		return ok, a, b
+	end
+	return box.ok, box.a, box.b
+end
+
+local function uncFn()
 	local fn = nil
 	pcall(function()
 		fn = (syn and syn.request) or request or http_request or (http and http.request)
 	end)
-	if type(fn) ~= "function" then
+	if type(fn) == "function" then
+		return fn
+	end
+	return nil
+end
+
+local function callUnc(url, method, headers, body)
+	local fn = uncFn()
+	if not fn then
 		return nil, "no_unc"
 	end
 	local opts = { Url = url, Method = method, Headers = headers }
@@ -141,12 +202,13 @@ local function tryUnc(url, method, headers, body)
 	return status, text
 end
 
-local function tryGameHttp(url, method, headers, body)
+local function callGameHttp(url, method, headers, body)
 	local ctype = headers and headers["Content-Type"] or "application/json"
-	-- HttpPost/HttpGet kadang melempar error untuk status >= 400; coba ambil
-	-- kode status dari pesannya biar loader tetap bisa nampilin alasan.
+	-- HttpPost/HttpGet Roblox melempar error untuk status >= 400; ambil kode
+	-- status dari pesannya biar alasan penolakan tetap kebaca.
 	local function statusFromErr(msg)
-		local code = tostring(msg or ""):match("(%d%d%d)")
+		local s = tostring(msg or "")
+		local code = s:match("HttpError:%s*(%d%d%d)") or s:match("(%d%d%d)")
 		if code then
 			return tonumber(code)
 		end
@@ -206,6 +268,30 @@ local function tryGameHttp(url, method, headers, body)
 	return status, text
 end
 
+local function isSolara()
+	local found = false
+	pcall(function()
+		local id = identifyexecutor and identifyexecutor() or ""
+		if type(id) == "string" and id:lower():find("solara", 1, true) then
+			found = true
+		end
+	end)
+	return found
+end
+
+local function transportOrder()
+	if PREF == "game" then
+		return { "game", "unc" }
+	elseif PREF == "unc" then
+		return { "unc", "game" }
+	end
+	-- belum tahu: di Solara, request() hang -> langsung game dulu
+	if isSolara() then
+		return { "game", "unc" }
+	end
+	return { "unc", "game" }
+end
+
 -- balik: { status, body } | nil, err
 local function httpCall(method, path, tbl)
 	local url = API_BASE .. path
@@ -221,12 +307,21 @@ local function httpCall(method, path, tbl)
 		body = enc
 	end
 	local lastErr = "tidak ada transport HTTP"
-	for _, fn in ipairs({ tryUnc, tryGameHttp }) do
-		local status, text = fn(url, method, headers, body)
-		if status then
+	for _, name in ipairs(transportOrder()) do
+		local fn = name == "game" and callGameHttp or callUnc
+		local timeout = name == "game" and T_GAME or T_UNC
+		local ok, status, text = runWithTimeout(function()
+			return fn(url, method, headers, body)
+		end, timeout)
+		if ok and status then
+			PREF = name
 			return { status = status, body = text or "" }
 		end
-		lastErr = tostring(text)
+		if ok then
+			lastErr = tostring(status)
+		else
+			lastErr = tostring(status) == "timeout" and (name .. " timeout") or tostring(status)
+		end
 	end
 	return nil, lastErr
 end
