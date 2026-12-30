@@ -698,10 +698,20 @@ local function buildKeyUI(startKey, startStatus, onLogin, onGetKey)
 		TextWrapped = true,
 	}, win)
 
+	local STATUS_COLORS = {
+		ok = Color3.fromRGB(120, 220, 150),
+		err = Color3.fromRGB(255, 140, 143),
+		info = DIM,
+	}
+
 	local function setStatus(text, color)
 		status.Text = tostring(text or "")
-		if color then
-			status.TextColor3 = color
+		local c = color
+		if type(c) == "string" then
+			c = STATUS_COLORS[c]
+		end
+		if typeof(c) == "Color3" then
+			status.TextColor3 = c
 		end
 	end
 
