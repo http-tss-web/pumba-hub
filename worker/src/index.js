@@ -241,7 +241,7 @@ async function fetchScript(env, slug) {
   const cached = scriptCache.get(cacheKey);
   const ttl = (parseInt(env.SCRIPT_CACHE_SECONDS || "60", 10) || 0) * 1000;
   if (cached && ttl > 0 && Date.now() - cached.at < ttl) {
-    return { body: cached.body };
+    return cached.bytes ? { bytes: cached.bytes } : { body: cached.body };
   }
   const url = `https://api.github.com/repos/${repo}/contents/main/${safeSlug}.lua?ref=${encodeURIComponent(ref)}`;
   const res = await fetch(url, {
@@ -258,6 +258,19 @@ async function fetchScript(env, slug) {
       message: `Script ${safeSlug} tidak bisa diambil (HTTP ${res.status})`,
       detail: detail.slice(0, 200),
     };
+  }
+  // File besar (hasil obfuscate VM bisa 10+ MB): jangan decode ke string dulu,
+  // teruskan bytes apa adanya biar hemat CPU & memori isolate.
+  const len = parseInt(res.headers?.get?.("content-length") || "0", 10) || 0;
+  const tooBig = len > 1024 * 1024;
+  if (tooBig && typeof res.arrayBuffer === "function") {
+    const buf = await res.arrayBuffer();
+    if (!buf || buf.byteLength < 32) {
+      return { error: "script_missing", message: "Script kosong" };
+    }
+    const bytes = new Uint8Array(buf);
+    if (ttl > 0) scriptCache.set(cacheKey, { bytes, at: Date.now() });
+    return { bytes };
   }
   const body = await res.text();
   if (!body || body.length < 32) {
@@ -305,6 +318,16 @@ async function handleLoad(request, env) {
 
   // Guard verifikasi sudah menyatu di dalam source script (di-merge saat build
   // lalu diobfuscate), jadi file hasil copy tetap minta verifikasi key+hwid.
+  if (script.bytes) {
+    return new Response(script.bytes, {
+      status: 200,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "access-control-allow-origin": "*",
+        "cache-control": "no-store",
+      },
+    });
+  }
   return text(script.body, 200);
 }
 

@@ -170,14 +170,53 @@ Loader tidak perlu di-update kalau cuma ganti isi script.
 
 ## Obfuscator
 
-Ada 2 pilihan di `sb_scripts/pumba_publish_build.py`:
+Ada 3 pilihan di `sb_scripts/pumba_publish_build.py`:
 
 | Mode | Perintah | Keterangan |
 |---|---|---|
 | Lokal | `python pumba_publish_build.py` | `pumba_obf.py` (XOR string table). Gratis, jalan offline. |
-| Luraph | `python pumba_publish_build.py --luraph` | Luraph API v15 (VM). Perlu API key. |
+| Prometheus | `python pumba_publish_build.py --prometheus` | Open source, jalan **lokal** (register VM + string encrypt + anti-tamper). Gratis. |
+| Luraph | `python pumba_publish_build.py --luraph` | Luraph API v15 (VM). Perlu kredit/plan berbayar. |
 
-Luraph butuh API key dari https://lura.ph/dashboard/account (bagian **API Details**, plan yang mendukung API access):
+### Prometheus (gratis, lokal)
+
+Obfuscator Lua open source: https://github.com/prometheus-lua/Prometheus
+
+Sekali setup:
+
+```powershell
+git clone --depth 1 https://github.com/prometheus-lua/Prometheus.git sb_tmp\Prometheus
+# butuh interpreter `lua` di PATH (Lua 5.1+ atau LuaJIT)
+```
+
+Build:
+
+```powershell
+python sb_scripts\pumba_publish_build.py --prometheus --api "https://pumba-hub-api.pumba-hub.workers.dev"
+python sb_scripts\pumba_publish_build.py --prometheus --prom-loader   # loader juga
+python sb_scripts\pumba_publish_build.py --prometheus --prom-config sb_scripts\pumba_prom_medium.lua
+```
+
+Config default (`sb_scripts/pumba_prom_vm_compact.lua`): `EncryptStrings` → `Vmify` → `AntiTamper`.
+
+**Patch data VM (`sb_scripts/pumba_prom_data.lua`)** dipasang otomatis ke
+`sb_tmp/Prometheus/src/prometheus/vm/data.lua` (backup aslinya di `data.lua.orig`).
+Encoder bawaan Prometheus nulis data VM sebagai tabel Lua literal `{id,key,val}` —
+buat `main` itu jadi **13.3 MB**. Patch ini nulis satu string base64 (tabel
+dikelompokkan per id, key array implisit, varint zigzag, + XOR posisi `i*k`) →
+**jauh lebih kecil** dan tetap format `rebuild(x, count, root)` yang sama.
+
+**Catatan ukuran:** Vmify itu mahal, karena semua fungsi dikompilasi jadi
+instruksi register VM. Dengan encoder padat v3: loader 16.8 KB → **~141 KB**.
+`main` (588 KB) → **~4-5 MB**, obfuscate ~25 detik. Karena itu loader **tetap
+lokal** kecuali `--prom-loader`.
+
+Kalau butuh yang lebih ringan tanpa VM (string encrypt + constant array + anti
+tamper, ukuran ~4x): pakai `--prom-config sb_scripts/pumba_prom_light.lua`.
+
+### Luraph (berbayar)
+
+Butuh API key + kredit dari https://lura.ph/dashboard/account (bagian **API Details**):
 
 ```powershell
 # cara 1: file (tidak pernah di-commit, ada di .gitignore)
@@ -186,6 +225,8 @@ Set-Content sb_scripts\.luraph_key "API_KEY_KAMU"
 # cara 2: env var
 $env:LURAPH_API_KEY = "API_KEY_KAMU"
 ```
+
+API key saja tidak cukup — akun juga butuh **kredit/token** (`$1` per obfuscation) atau subscription. Tanpa itu → `HTTP 402`.
 
 Cek key + lihat node/opsi yang tersedia:
 
@@ -206,7 +247,7 @@ Default: `TARGET_VERSION` dipilih otomatis (`Roblox` diprioritaskan kalau ada di
 
 `--luraph` meng-obfuscate `main` + `ui`. **Loader tetap lokal** kecuali ditambah `--lura-loader` — loader itu kecil, publik, dan kalau obfuscate-nya rusak semua user kena. Jangan pakai `--lura-loader` sebelum tes di executor.
 
-Luraph v15: hasil = VM bytecode, bukan string XOR. Jauh lebih susah dibaca daripada obfuscator lokal. Loader + main + ui semuanya diobfuscate Luraph kalau `--luraph` dipakai.
+Luraph v15: hasil = VM bytecode, bukan string XOR. Jauh lebih susah dibaca daripada obfuscator lokal.
 
 ## Catatan keamanan
 
