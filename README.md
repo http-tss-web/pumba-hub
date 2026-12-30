@@ -2,6 +2,10 @@
 
 Roblox script hub (Solara executor). Loader + key system + multi-game support.
 
+- **Loader** : https://raw.githubusercontent.com/http-tss-web/pumba-hub/main/loader/loader.lua
+- **API**    : https://pumba-hub-api.pumba-hub.workers.dev
+- **Admin**  : https://pumba-hub-api.pumba-hub.workers.dev/admin
+
 ## Cara pakai
 
 Jalankan di Solara:
