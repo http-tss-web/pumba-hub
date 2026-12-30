@@ -22,7 +22,9 @@ Key tersimpan otomatis di `pumba_key.txt` (di perangkat), jadi run berikutnya ti
 
 ## Beli key
 
-Hubungi admin / link di tombol **AMBIL KEY** di window key.
+Join Discord **PUMBA**: https://discord.gg/YFxq3dTqAR
+
+Atau klik tombol **AMBIL KEY** di window key (link diambil dari server, jadi selalu update).
 
 Aturan:
 
