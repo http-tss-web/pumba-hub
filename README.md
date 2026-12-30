@@ -168,11 +168,52 @@ Admin (header `Authorization: Bearer <ADMIN_TOKEN>`, semua di bawah `<ADMIN_PATH
 
 Loader tidak perlu di-update kalau cuma ganti isi script.
 
+## Obfuscator
+
+Ada 2 pilihan di `sb_scripts/pumba_publish_build.py`:
+
+| Mode | Perintah | Keterangan |
+|---|---|---|
+| Lokal | `python pumba_publish_build.py` | `pumba_obf.py` (XOR string table). Gratis, jalan offline. |
+| Luraph | `python pumba_publish_build.py --luraph` | Luraph API v15 (VM). Perlu API key. |
+
+Luraph butuh API key dari https://lura.ph/dashboard/account (bagian **API Details**, plan yang mendukung API access):
+
+```powershell
+# cara 1: file (tidak pernah di-commit, ada di .gitignore)
+Set-Content sb_scripts\.luraph_key "API_KEY_KAMU"
+
+# cara 2: env var
+$env:LURAPH_API_KEY = "API_KEY_KAMU"
+```
+
+Cek key + lihat node/opsi yang tersedia:
+
+```powershell
+python sb_scripts\pumba_luraph.py
+```
+
+Opsi tambahan:
+
+```powershell
+python pumba_publish_build.py --luraph --lura-loader
+python pumba_publish_build.py --luraph --lura-node main-1
+python pumba_publish_build.py --luraph --lura-opt TARGET_VERSION=Roblox
+python pumba_publish_build.py --luraph --lura-opt STATIC_ENVIRONMENT=true
+```
+
+Default: `TARGET_VERSION` dipilih otomatis (`Roblox` diprioritaskan kalau ada di pilihan node), `STATIC_ENVIRONMENT` **tidak** dipaksa aktif (bisa merusak script yang pakai `getfenv`/`setfenv`), `enforceSettings=false` biar opsi non-wajib pakai default server.
+
+`--luraph` meng-obfuscate `main` + `ui`. **Loader tetap lokal** kecuali ditambah `--lura-loader` — loader itu kecil, publik, dan kalau obfuscate-nya rusak semua user kena. Jangan pakai `--lura-loader` sebelum tes di executor.
+
+Luraph v15: hasil = VM bytecode, bukan string XOR. Jauh lebih susah dibaca daripada obfuscator lokal. Loader + main + ui semuanya diobfuscate Luraph kalau `--luraph` dipakai.
+
 ## Catatan keamanan
 
 - Obfuscate cuma bikin ribet, bukan pengaman mutlak. Pengaman asli = key + HWID dicek di server.
 - Jangan pernah taruh daftar key, token GitHub, atau `ADMIN_TOKEN` di repo public.
 - `GH_TOKEN` cukup **read-only** ke repo private script.
+- API key Luraph = akses berbayar ke akun kamu. Simpan di `.luraph_key` / env var, **jangan** di-commit.
 
 ### Guard verifikasi di script
 
