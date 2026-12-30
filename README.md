@@ -142,9 +142,20 @@ Publik:
 |---|---|---|
 | GET | `/` | halaman "Welcome to PUMBA HUB" |
 | POST | `/load` | body `{key, hwid, placeId}` → 200 = source Lua, 4xx = JSON `{ok:false, reason, message}` |
+| POST | `/verify` | body `{key, hwid, placeId}` → `{ok:true}` (dipakai guard di dalam script) |
 | GET | `/games` | daftar game aktif |
 | GET | `/config` | link ambil key (dipakai loader) |
 | GET | `/health` | cek hidup |
+
+Rate limit (disimpan di D1, tabel `rate`):
+
+| Bucket | Default | Var |
+|---|---|---|
+| `/load` per IP | 30 / menit | `RL_LOAD_IP_PER_MIN` |
+| `/load` per key | 40 / jam | `RL_LOAD_KEY_PER_HOUR` |
+| `/verify` per IP | 60 / menit | `RL_VERIFY_IP_PER_MIN` |
+
+Lewat batas → `429 { ok:false, reason:"rate_limited" }`.
 
 Reason error: `no_key`, `invalid_key`, `expired`, `banned`, `hwid_required`, `hwid_mismatch`, `unsupported_game`, `plan_mismatch`, `script_missing`, `rate_limited`.
 
@@ -162,3 +173,16 @@ Loader tidak perlu di-update kalau cuma ganti isi script.
 - Obfuscate cuma bikin ribet, bukan pengaman mutlak. Pengaman asli = key + HWID dicek di server.
 - Jangan pernah taruh daftar key, token GitHub, atau `ADMIN_TOKEN` di repo public.
 - `GH_TOKEN` cukup **read-only** ke repo private script.
+
+### Guard verifikasi di script
+
+Source `main/<slug>.lua` di-merge dengan guard (di `sb_scripts/pumba_guard_src.lua`) lalu diobfuscate bareng. Saat jalan, guard:
+
+1. baca `pumba_key.txt` + HWID asli perangkat (`RbxAnalyticsService:GetClientId()`)
+2. `POST /verify {key, hwid, placeId}`
+3. gagal → `error()` → script berhenti sebelum logic jalan
+4. sukses → cek ulang tiap 90 detik; kalau key di-ban / expired / HWID berubah → UI dihapus
+
+Efeknya: file hasil copy ke PC lain atau key yang di-ban **tidak bisa dipakai**, walau file-nya masih ada.
+
+Guard tidak bergantung pada loader — jadi `loadstring(readfile("chop_egg.lua"))()` tanpa loader tetap kena verifikasi.
