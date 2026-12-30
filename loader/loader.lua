@@ -4,7 +4,10 @@
   Alur: key tersimpan -> POST /load (key + hwid + placeId) -> terima source
         main -> loadstring -> jalan. Kalau key belum ada / gagal -> UI key.
 =========================================================================]]--
-local API_BASE = "https://pumba-hub-api.pumba-hub.workers.dev"
+local API_BASE = "https://pumba-hub-api.pages.dev"
+-- Host cadangan (logic sama). Sebagian ISP/DNS memblokir *.workers.dev,
+-- jadi urutan dicoba: API_BASE dulu, kalau gagal pindah ke API_FALLBACK.
+local API_FALLBACK = "https://pumba-hub-api.pumba-hub.workers.dev"
 local GET_KEY_URL = "https://discord.gg/YFxq3dTqAR"
 local KEY_FILE = "pumba_key.txt"
 local HWID_FILE = "pumba_hwid.txt"
@@ -108,6 +111,7 @@ end
 --   2. game:HttpPost / game:HttpGet           (dipakai Solara)
 -- Hasil normal: { status = <angka>, body = <string> }.
 local PREF = nil -- "unc" | "game" | nil
+local PREF_HOST = nil -- base URL yang terakhir berhasil
 local T_UNC = 6 -- detik
 local T_GAME = 25 -- detik (respons /load bisa 2-3 MB)
 
@@ -292,9 +296,28 @@ local function transportOrder()
 	return { "unc", "game" }
 end
 
+-- daftar host yang dicoba berurutan (yang terakhir berhasil didahulukan)
+local function hostOrder()
+	local list, seen = {}, {}
+	local function add(u)
+		u = tostring(u or "")
+		u = u:gsub("/+$", "")
+		if u ~= "" and not seen[u] then
+			seen[u] = true
+			list[#list + 1] = u
+		end
+	end
+	add(PREF_HOST)
+	add(API_BASE)
+	add(API_FALLBACK)
+	return list
+end
+
 -- balik: { status, body } | nil, err
+-- Satu request dicoba ke tiap host (yang utama dulu) x tiap transport.
+-- Status HTTP apa pun (termasuk 4xx/5xx) = server menjawab -> langsung balik.
+-- Cuma kegagalan jaringan / timeout yang bikin pindah host.
 local function httpCall(method, path, tbl)
-	local url = API_BASE .. path
 	local headers = { ["Content-Type"] = "application/json" }
 	local body = nil
 	if tbl ~= nil then
@@ -307,20 +330,33 @@ local function httpCall(method, path, tbl)
 		body = enc
 	end
 	local lastErr = "tidak ada transport HTTP"
+	local hosts = hostOrder()
 	for _, name in ipairs(transportOrder()) do
 		local fn = name == "game" and callGameHttp or callUnc
 		local timeout = name == "game" and T_GAME or T_UNC
-		local ok, status, text = runWithTimeout(function()
-			return fn(url, method, headers, body)
-		end, timeout)
-		if ok and status then
-			PREF = name
-			return { status = status, body = text or "" }
-		end
-		if ok then
-			lastErr = tostring(status)
-		else
-			lastErr = tostring(status) == "timeout" and (name .. " timeout") or tostring(status)
+		for _, host in ipairs(hosts) do
+			local url = host .. path
+			local ok, status, text = runWithTimeout(function()
+				return fn(url, method, headers, body)
+			end, timeout)
+			if ok and status then
+				PREF = name
+				PREF_HOST = host
+				-- bagikan ke guard di dalam main (biar nggak nyoba host mati lagi)
+				pcall(function()
+					local g = genv()
+					if type(g) == "table" then
+						g.PUMBA_API_HOST = host
+						g.PUMBA_API_TRANSPORT = name
+					end
+				end)
+				return { status = status, body = text or "" }
+			end
+			if ok then
+				lastErr = tostring(status)
+			else
+				lastErr = tostring(status) == "timeout" and (name .. " timeout") or tostring(status)
+			end
 		end
 	end
 	return nil, lastErr
