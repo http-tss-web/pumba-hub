@@ -11,7 +11,7 @@ local API_FALLBACK = "https://pumba-hub-api.pumba-hub.workers.dev"
 local GET_KEY_URL = "https://discord.gg/YFxq3dTqAR"
 local KEY_FILE = "pumba_key.txt"
 local HWID_FILE = "pumba_hwid.txt"
-local LOADER_VER = "1.0.1"
+local LOADER_VER = "1.0.2"
 
 local genv = getgenv or function()
 	return _G
@@ -636,6 +636,9 @@ local function buildKeyUI(startKey, startStatus, onLogin, onGetKey)
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, win)
 
+	-- Key disamarkan jadi bintang. TextBox Roblox tidak punya mode password,
+	-- jadi teks asli dibuat transparan lalu ditutup label "*" sepanjang key.
+	local PLACEHOLDER_KEY = "PUMBA-XXXX-XXXX-XXXX"
 	local box = mk("TextBox", {
 		Name = "KeyBox",
 		Size = UDim2.new(1, -32, 0, 40),
@@ -643,12 +646,14 @@ local function buildKeyUI(startKey, startStatus, onLogin, onGetKey)
 		BackgroundColor3 = PANEL,
 		BorderSizePixel = 0,
 		Text = tostring(startKey or ""),
-		PlaceholderText = "PUMBA-XXXX-XXXX-XXXX",
+		PlaceholderText = "",
 		PlaceholderColor3 = Color3.fromRGB(110, 96, 98),
 		Font = Enum.Font.GothamMedium,
 		TextSize = 13,
 		TextColor3 = TEXT,
+		TextTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		ClearTextOnFocus = false,
 	}, win)
 	mk("UICorner", { CornerRadius = UDim.new(0, 10) }, box)
@@ -657,6 +662,31 @@ local function buildKeyUI(startKey, startStatus, onLogin, onGetKey)
 		PaddingLeft = UDim.new(0, 12),
 		PaddingRight = UDim.new(0, 12),
 	}, box)
+	local keyMask = mk("TextLabel", {
+		Name = "KeyMask",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		Text = "",
+		Font = Enum.Font.GothamMedium,
+		TextSize = 13,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		Active = false,
+		ZIndex = 3,
+	}, box)
+	local function refreshMask()
+		local raw = tostring(box.Text or "")
+		if raw == "" then
+			keyMask.Text = PLACEHOLDER_KEY
+			keyMask.TextColor3 = Color3.fromRGB(110, 96, 98)
+		else
+			keyMask.Text = string.rep("*", #raw)
+			keyMask.TextColor3 = TEXT
+		end
+	end
+	refreshMask()
+	box:GetPropertyChangedSignal("Text"):Connect(refreshMask)
 
 	local status = mk("TextLabel", {
 		Name = "Status",
@@ -801,6 +831,7 @@ local function buildKeyUI(startKey, startStatus, onLogin, onGetKey)
 		setBusy = setBusy,
 		setKey = function(k)
 			box.Text = tostring(k or "")
+			refreshMask()
 		end,
 	}
 end
