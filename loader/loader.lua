@@ -11,7 +11,7 @@ local API_FALLBACK = "https://pumba-hub-api.pumba-hub.workers.dev"
 local GET_KEY_URL = "https://discord.gg/YFxq3dTqAR"
 local KEY_FILE = "pumba_key.txt"
 local HWID_FILE = "pumba_hwid.txt"
-local LOADER_VER = "1.0.0"
+local LOADER_VER = "1.0.1"
 
 local genv = getgenv or function()
 	return _G
@@ -396,7 +396,22 @@ local function fetchScript(key, hwid)
 		return nil, "network", tostring(err or "Gagal menghubungi server")
 	end
 	if res.status == 200 and res.body ~= "" then
-		return res.body, nil, nil
+		-- Sebagian executor (mis. Solara) tidak meneruskan status HTTP dari
+		-- game:HttpPost, jadi body error JSON bisa kelihatan seperti 200.
+		-- Script Lua asli tidak mungkin diawali "{", jadi deteksi di sini.
+		local body = tostring(res.body)
+		local trimmed = body:match("^%s*(.-)%s*$") or body
+		if trimmed:sub(1, 1) == "{" then
+			local okJson, data = pcall(function()
+				return HttpService:JSONDecode(trimmed)
+			end)
+			if okJson and type(data) == "table" and (data.ok == false or data.reason or data.error) then
+				local reason = tostring(data.reason or data.error or "error")
+				local message = tostring(data.message or data.reason or "Gagal memuat script")
+				return nil, reason, message
+			end
+		end
+		return body, nil, nil
 	end
 	local reason, message = "error", "Gagal (" .. tostring(res.status) .. ")"
 	pcall(function()
