@@ -17,8 +17,10 @@ SCRIPT_CACHE_SECONDS = "60"
 RL_LOAD_IP_PER_MIN = "30"
 RL_LOAD_KEY_PER_HOUR = "40"
 RL_VERIFY_IP_PER_MIN = "60"
+DISCORD_PUBLIC_KEY = "12d1cb8c7068067f69e336d7df7e6ba1cdae72d14209b6d76980fafb774ed964"
 
 # Secret (set lewat wrangler, jangan di-commit):
 #   npx wrangler pages secret put ADMIN_PATH  --project-name pumba-hub-api
 #   npx wrangler pages secret put ADMIN_TOKEN --project-name pumba-hub-api
 #   npx wrangler pages secret put GH_TOKEN    --project-name pumba-hub-api
+#   npx wrangler pages secret put DISCORD_TOKEN --project-name pumba-hub-api

@@ -36,3 +36,10 @@ CREATE TABLE IF NOT EXISTS rate (
 
 INSERT INTO settings (k, v) VALUES ('get_key_url', '')
 ON CONFLICT(k) DO NOTHING;
+
+-- Log reset HWID self-service dari Discord bot (cooldown per key)
+CREATE TABLE IF NOT EXISTS hwid_resets (
+  key TEXT PRIMARY KEY,
+  last_reset_at INTEGER NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0
+);

@@ -5,6 +5,7 @@
 //   GET  /games                                     -> daftar game yang didukung
 //   GET  /config                                    -> link ambil key (publik)
 //   GET  /health
+//   POST /discord/reset-hwid { key }  (header: X-Bot-Secret <BOT_SECRET>) -> reset HWID self-service dari Discord
 // Panel admin (rahasia, path diambil dari secret ADMIN_PATH):
 //   GET  <ADMIN_PATH>                               -> admin panel (HTML)
 //   Endpoint admin (header: Authorization: Bearer <ADMIN_TOKEN>):
@@ -351,6 +352,396 @@ async function handleVerify(request, env) {
   return json({ ok: true, valid: true, now: now() });
 }
 
+// Secret khusus bot Discord (bukan ADMIN_TOKEN). Hanya bisa reset HWID, tidak bisa akses panel admin.
+function isBotRequest(request, env) {
+  const secret = env.BOT_SECRET;
+  if (!secret) return false;
+  const got = String(request.headers.get("x-bot-secret") || "").trim();
+  if (got.length !== secret.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ secret.charCodeAt(i);
+  return diff === 0;
+}
+
+const HWID_RESET_COOLDOWN_SECONDS = 24 * 3600;
+
+// Reset HWID self-service (dipakai endpoint bot & Discord interaction). Cooldown 24 jam per key.
+async function resetKeyHwid(env, rawKey) {
+  const key = normKey(rawKey);
+  if (!key || !/^PUMBA-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(key)) {
+    return { status: 400, body: { ok: false, error: "invalid_key", message: "Format key tidak valid (contoh: PUMBA-XXXX-XXXX-XXXX)" } };
+  }
+  const row = await env.DB.prepare("SELECT * FROM keys WHERE key = ?").bind(key).first();
+  if (!row) {
+    return { status: 404, body: { ok: false, error: "invalid_key", message: "Key tidak ditemukan" } };
+  }
+  if (row.banned) {
+    return { status: 403, body: { ok: false, error: "banned", message: "Key diblokir, hubungi admin" } };
+  }
+  if (row.expires_at && row.expires_at < now()) {
+    return { status: 403, body: { ok: false, error: "expired", message: "Key sudah kedaluwarsa" } };
+  }
+  const prev = await env.DB.prepare("SELECT last_reset_at, count FROM hwid_resets WHERE key = ?").bind(key).first();
+  if (prev && prev.last_reset_at) {
+    const elapsed = now() - Number(prev.last_reset_at || 0);
+    if (elapsed < HWID_RESET_COOLDOWN_SECONDS) {
+      const retryAfter = HWID_RESET_COOLDOWN_SECONDS - elapsed;
+      const jam = Math.ceil(retryAfter / 3600);
+      return {
+        status: 429,
+        body: {
+          ok: false,
+          error: "cooldown",
+          message: `Reset HWID baru bisa dilakukan lagi dalam ${jam} jam`,
+          retryAfter,
+          lastResetAt: Number(prev.last_reset_at),
+        },
+      };
+    }
+  }
+  const ts = now();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE keys SET hwid = NULL WHERE key = ?").bind(key),
+    env.DB.prepare(
+      `INSERT INTO hwid_resets (key, last_reset_at, count) VALUES (?, ?, 1)
+       ON CONFLICT(key) DO UPDATE SET last_reset_at = excluded.last_reset_at, count = hwid_resets.count + 1`
+    ).bind(key, ts),
+  ]);
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      key,
+      hwid: null,
+      message: "HWID berhasil direset",
+      resetAt: ts,
+      nextResetAt: ts + HWID_RESET_COOLDOWN_SECONDS,
+      count: (prev ? Number(prev.count || 0) : 0) + 1,
+    },
+  };
+}
+
+// POST /discord/reset-hwid { key }  header X-Bot-Secret (backward compat; bot sekarang pakai interactions HTTP)
+async function handleDiscordResetHwid(request, env) {
+  if (!isBotRequest(request, env)) {
+    return json({ ok: false, error: "unauthorized", message: "Unauthorized" }, 401);
+  }
+  const body = await readJson(request);
+  const r = await resetKeyHwid(env, body.key);
+  return json(r.body, r.status);
+}
+
+// ---------- Discord HTTP Interactions (bot 24/7 di Cloudflare, tanpa gateway) ----------
+const DC_API = "https://discord.com/api/v10";
+const DC_BOT_ID = "1588042113826820349";
+const DC_GUILD = "694610421100969995";
+const DC_TICKET_CAT = "1588045733918150747";
+const DC_PANEL_CHANNEL = "1588045735704928336";
+const DC_LOG_CHANNEL = "1588044084440998050";
+const DC_STAFF_ROLE = "1588043968501911694";
+const DC_BUYER_ROLE = "1588043966652096522";
+const DC_OWNER_ID = "694599648513491080";
+const DC_RED = 0xe5484d;
+const DC_PERM_VIEW = 1024;
+const DC_PERM_SEND = 2048;
+const DC_PERM_MANAGE_CH = 16;
+const DC_PERM_MANAGE_MSG = 8192;
+const DC_PERM_EMBED = 16384;
+const DC_PERM_ATTACH = 32768;
+const DC_PERM_READ = 65536;
+
+function hexToBytes(hex) {
+  const h = String(hex || "").trim();
+  if (!h || h.length % 2 !== 0 || /[^0-9a-fA-F]/.test(h)) throw new Error("hex tidak valid");
+  const out = new Uint8Array(h.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+let dcKeyCache = null;
+async function dcVerifySignature(publicKeyHex, signatureHex, timestamp, rawBody) {
+  try {
+    const pub = String(publicKeyHex || "").trim();
+    if (!pub || !signatureHex || !timestamp) return false;
+    const sig = hexToBytes(signatureHex);
+    if (sig.length !== 64) return false;
+    if (!dcKeyCache || dcKeyCache.pub !== pub) {
+      const rawKey = hexToBytes(pub);
+      let key = null;
+      let alg = "Ed25519";
+      try {
+        key = await crypto.subtle.importKey("raw", rawKey, { name: "Ed25519" }, false, ["verify"]);
+      } catch (_) {
+        key = await crypto.subtle.importKey("raw", rawKey, { name: "NODE-ED25519", namedCurve: "NODE-ED25519" }, false, ["verify"]);
+        alg = "NODE-ED25519";
+      }
+      dcKeyCache = { pub, key, alg };
+    }
+    const msg = new TextEncoder().encode(String(timestamp) + rawBody);
+    return await crypto.subtle.verify({ name: dcKeyCache.alg }, dcKeyCache.key, sig, msg);
+  } catch (_) {
+    return false;
+  }
+}
+
+async function dcApi(env, method, path, body) {
+  const token = env.DISCORD_TOKEN;
+  if (!token) throw new Error("DISCORD_TOKEN belum di-set");
+  const res = await fetch(DC_API + path, {
+    method,
+    headers: { Authorization: "Bot " + token, "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const raw = await res.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch (_) { data = raw; }
+  if (!res.ok) throw new Error(`Discord API ${res.status}: ${String(raw).slice(0, 200)}`);
+  return data;
+}
+
+const dcMaskKey = (k) => String(k || "").replace(/^(PUMBA-[A-Z0-9]{4})-[A-Z0-9]{4}-([A-Z0-9]{4})$/, "$1-****-$2");
+const dcEphemeral = (content) => json({ type: 4, data: { content, flags: 64 } });
+
+function dcTicketEmbed(user, type) {
+  const isOrder = type === "order";
+  const description = isOrder
+    ? `Halo <@${user.id}>, ticket order kamu sudah dibuat. Admin akan segera merespon.\n\n**Format order** (copy lalu isi):\n\`\`\`\nPaket   : All Game (1 minggu — Rp20.000)\nJumlah  : ... key\nCatatan : ...\n\`\`\`\n**Alur:**\n1. Kirim format order di ticket ini.\n2. Admin kirim QRIS di ticket ini.\n3. Bayar **Rp20.000**, kirim screenshot bukti bayar.\n4. Admin cek pembayaran lalu kirim key.\n\n⚠️ Key terikat 1 HWID. Jangan bagikan key ke siapa pun.`
+    : `Halo <@${user.id}>, ticket bantuan kamu sudah dibuat. Admin akan segera merespon.\n\n**Format kendala** (copy lalu isi):\n\`\`\`\nNickname Roblox : ...\nExecutor        : ...\nMasalah         : ...\nScreenshot error: (lampirkan)\n\`\`\`\n⚠️ Untuk **Reset HWID**, pakai tombol **🔄 Reset HWID** di <#${DC_PANEL_CHANNEL}> — reset langsung jadi tanpa nunggu admin (cooldown 24 jam).\n⚠️ Admin tidak pernah minta password/OTP akun Roblox.`;
+  return {
+    title: isOrder ? "🧾 TICKET ORDER — PUMBA HUB" : "🛠️ TICKET BANTUAN — PUMBA HUB",
+    description,
+    color: DC_RED,
+    footer: { text: "PUMBA HUB • Ticket System" },
+  };
+}
+
+async function dcOpenTicket(env, inter, user, guildId, type) {
+  const channels = await dcApi(env, "GET", `/guilds/${guildId}/channels`);
+  const existing = (Array.isArray(channels) ? channels : []).find(
+    (c) =>
+      c.parent_id === DC_TICKET_CAT &&
+      String(c.topic || "").includes(`user:${user.id}`) &&
+      String(c.topic || "").includes("status:open")
+  );
+  if (existing) {
+    const kind = String(existing.topic || "").includes("type:support") ? "bantuan" : "order";
+    return dcEphemeral(`Kamu masih punya ticket ${kind} terbuka: <#${existing.id}>`);
+  }
+  const base = String(user.username || "buyer").toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 20) || "buyer";
+  const name = `${type === "order" ? "order" : "bantuan"}-${base}`;
+  const overwrites = [
+    { id: guildId, type: 0, allow: "0", deny: String(DC_PERM_VIEW) },
+    {
+      id: user.id,
+      type: 1,
+      allow: String(DC_PERM_VIEW | DC_PERM_SEND | DC_PERM_READ | DC_PERM_ATTACH | DC_PERM_EMBED),
+      deny: "0",
+    },
+    {
+      id: DC_STAFF_ROLE,
+      type: 0,
+      allow: String(DC_PERM_VIEW | DC_PERM_SEND | DC_PERM_READ | DC_PERM_MANAGE_MSG | DC_PERM_ATTACH | DC_PERM_EMBED),
+      deny: "0",
+    },
+    {
+      id: DC_BOT_ID,
+      type: 1,
+      allow: String(DC_PERM_VIEW | DC_PERM_SEND | DC_PERM_READ | DC_PERM_MANAGE_CH | DC_PERM_MANAGE_MSG),
+      deny: "0",
+    },
+  ];
+  const ch = await dcApi(env, "POST", `/guilds/${guildId}/channels`, {
+    name,
+    type: 0,
+    parent_id: DC_TICKET_CAT,
+    topic: `Ticket ${type} • type:${type} • user:${user.id} • status:open`,
+    permission_overwrites: overwrites,
+  });
+  await dcApi(env, "POST", `/channels/${ch.id}/messages`, {
+    content: `<@${user.id}> <@&${DC_STAFF_ROLE}> <@${DC_OWNER_ID}>`,
+    embeds: [dcTicketEmbed(user, type)],
+    components: [
+      {
+        type: 1,
+        components: [
+          { type: 2, custom_id: `pumba_ticket_close:${user.id}`, label: "🔒 Tutup Ticket", style: 2 },
+        ],
+      },
+    ],
+    allowed_mentions: { parse: ["users", "roles"] },
+  });
+  await dcApi(env, "POST", `/channels/${DC_LOG_CHANNEL}/messages`, {
+    embeds: [
+      {
+        title: type === "order" ? "📥 TICKET ORDER BARU" : "📥 TICKET BANTUAN BARU",
+        description: `Buyer: <@${user.id}> (\`${user.username || user.id}\`)\nTicket: <#${ch.id}>`,
+        color: DC_RED,
+      },
+    ],
+  }).catch(() => {});
+  return dcEphemeral(`✅ Ticket ${type === "order" ? "order" : "bantuan"} dibuat: <#${ch.id}> — silakan lanjut di ticket.`);
+}
+
+function dcResetModal() {
+  return json({
+    type: 9,
+    data: {
+      custom_id: "pumba_hwid_modal",
+      title: "🔄 Reset HWID — PUMBA HUB",
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 4,
+              custom_id: "key",
+              label: "Key PUMBA kamu",
+              style: 1,
+              placeholder: "PUMBA-XXXX-XXXX-XXXX",
+              required: true,
+              max_length: 30,
+            },
+          ],
+        },
+      ],
+    },
+  });
+}
+
+async function dcResetSubmit(env, inter, user, ctx) {
+  const comps = (inter.data && inter.data.components) || [];
+  const keyRaw = comps[0] && comps[0].components && comps[0].components[0] ? comps[0].components[0].value : "";
+  const key = normKey(keyRaw);
+  const appId = inter.application_id || DC_BOT_ID;
+  const token = inter.token;
+  ctx.waitUntil(
+    (async () => {
+      let r;
+      try {
+        r = await resetKeyHwid(env, key);
+      } catch (e) {
+        r = { status: 500, body: { ok: false, error: "server_error", message: "Server error" } };
+      }
+      const b = r.body || {};
+      let replyText;
+      if (b.ok) {
+        replyText = `✅ **HWID berhasil direset!**\n\nKey: \`${dcMaskKey(key)}\`\nSekarang jalankan loader di perangkat baru dan masukkan key kamu. HWID akan otomatis terkunci ke perangkat baru.\n\n⏳ Reset berikutnya bisa dilakukan 24 jam lagi.`;
+      } else {
+        const err = b.error || "error";
+        const msg = b.message || "Reset gagal";
+        if (err === "cooldown") replyText = `⏳ ${msg}.\n\nMau reset lebih cepat? Buka ticket **🛠️ Bantuan Teknis** dan minta admin.`;
+        else if (err === "invalid_key") replyText = `❌ Key tidak ditemukan. Cek lagi penulisan key kamu (format \`PUMBA-XXXX-XXXX-XXXX\`).`;
+        else replyText = `❌ Reset gagal: ${msg}`;
+      }
+      await dcApi(env, "PATCH", `/webhooks/${appId}/${token}/messages/@original`, { content: replyText }).catch(() => {});
+      const status = b.ok ? "✅ BERHASIL" : `❌ ${b.error || "error"}`;
+      await dcApi(env, "POST", `/channels/${DC_LOG_CHANNEL}/messages`, {
+        embeds: [
+          {
+            title: "🔄 RESET HWID (SELF-SERVICE)",
+            description: `User: <@${user.id}> (\`${user.username || user.id}\`)\nKey: \`${dcMaskKey(key)}\`\nStatus: ${status}${b.count ? `\nTotal reset: ${b.count}x` : ""}`,
+            color: b.ok ? 0x2ecc71 : DC_RED,
+          },
+        ],
+      }).catch(() => {});
+    })()
+  );
+  return json({ type: 5, data: { flags: 64 } });
+}
+
+async function dcCloseTicket(env, inter, user, channelId, ctx, customId) {
+  const ownerId = customId.split(":")[1] || "";
+  const fresh = await dcApi(env, "GET", `/channels/${channelId}`).catch(() => null);
+  if (!fresh || fresh.parent_id !== DC_TICKET_CAT) return dcEphemeral("Tombol ini hanya untuk channel ticket.");
+  const topic = String(fresh.topic || "");
+  const ticketOwner = (topic.match(/user:(\d+)/) || [])[1];
+  let isStaff = false;
+  const roles = inter.member && Array.isArray(inter.member.roles) ? inter.member.roles : [];
+  if (roles.includes(DC_STAFF_ROLE)) isStaff = true;
+  if (!isStaff && inter.member && inter.member.permissions !== undefined) {
+    try {
+      isStaff = (BigInt(inter.member.permissions) & BigInt(DC_PERM_MANAGE_CH)) === BigInt(DC_PERM_MANAGE_CH);
+    } catch (_) {}
+  }
+  const isOwner = user.id === ticketOwner || user.id === ownerId;
+  if (!isStaff && !isOwner) return dcEphemeral("Hanya buyer pemilik ticket atau staff yang bisa menutup ticket.");
+  // Auto-role Buyer: hanya ticket ORDER yang ditutup oleh staff (bukan pemilik ticket itu sendiri).
+  const isOrderTicket = topic.includes("type:order");
+  const shouldGrantBuyer = isOrderTicket && isStaff && ticketOwner && user.id !== ticketOwner;
+  ctx.waitUntil(
+    (async () => {
+      let roleGranted = false;
+      if (shouldGrantBuyer) {
+        try {
+          await dcApi(env, "PUT", `/guilds/${fresh.guild_id}/members/${ticketOwner}/roles/${DC_BUYER_ROLE}`);
+          roleGranted = true;
+        } catch (_) {}
+      }
+      const closeMsg =
+        "🔒 Ticket ditutup. Channel akan dihapus dalam 5 detik." +
+        (roleGranted ? `\n✅ Role **Buyer** diberikan ke <@${ticketOwner}>.` : "");
+      await dcApi(env, "POST", `/channels/${channelId}/messages`, { content: closeMsg }).catch(() => {});
+      const roleNote = roleGranted
+        ? `\nRole Buyer: ✅ diberikan ke <@${ticketOwner}>`
+        : shouldGrantBuyer
+        ? `\nRole Buyer: ❌ gagal diberikan`
+        : "";
+      await dcApi(env, "POST", `/channels/${DC_LOG_CHANNEL}/messages`, {
+        embeds: [
+          {
+            title: "🔒 TICKET DITUTUP",
+            description: `Ticket: #${fresh.name}\nOwner: <@${ticketOwner || ownerId}>\nDitutup oleh: <@${user.id}>${roleNote}`,
+            color: DC_RED,
+          },
+        ],
+      }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 5000));
+      await dcApi(env, "DELETE", `/channels/${channelId}`).catch(() => {});
+    })()
+  );
+  return dcEphemeral("🔒 Ticket ditutup. Channel akan dihapus dalam 5 detik.");
+}
+
+async function handleDiscordInteraction(request, env, ctx) {
+  const rawBody = await request.text();
+  const ok = await dcVerifySignature(
+    env.DISCORD_PUBLIC_KEY,
+    request.headers.get("x-signature-ed25519"),
+    request.headers.get("x-signature-timestamp"),
+    rawBody
+  );
+  if (!ok) return new Response("invalid request signature", { status: 401 });
+  let inter;
+  try {
+    inter = JSON.parse(rawBody);
+  } catch (_) {
+    return json({ ok: false, message: "bad json" }, 400);
+  }
+  if (inter.type === 1) return json({ type: 1 });
+  try {
+    const user = (inter.member && inter.member.user) || inter.user || {};
+    const guildId = inter.guild_id || DC_GUILD;
+    if (inter.type === 3) {
+      const cid = String((inter.data && inter.data.custom_id) || "");
+      if (cid === "pumba_ticket_open") return await dcOpenTicket(env, inter, user, guildId, "order");
+      if (cid === "pumba_ticket_support") return await dcOpenTicket(env, inter, user, guildId, "support");
+      if (cid === "pumba_hwid_reset") return dcResetModal();
+      if (cid.startsWith("pumba_ticket_close:")) {
+        return await dcCloseTicket(env, inter, user, inter.channel_id || (inter.channel && inter.channel.id), ctx, cid);
+      }
+      return dcEphemeral("Tombol tidak dikenal.");
+    }
+    if (inter.type === 5) {
+      const cid = String((inter.data && inter.data.custom_id) || "");
+      if (cid === "pumba_hwid_modal") return await dcResetSubmit(env, inter, user, ctx);
+      return dcEphemeral("Form tidak dikenal.");
+    }
+    return dcEphemeral("Interaksi tidak didukung.");
+  } catch (err) {
+    return dcEphemeral("❌ Terjadi error. Coba lagi atau hubungi admin.");
+  }
+}
+
 async function handleGames(env) {
   const { results } = await env.DB.prepare(
     "SELECT place_id, slug, name FROM games WHERE enabled = 1 ORDER BY name"
@@ -511,7 +902,7 @@ async function handleAdmin(request, env, url, base) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: cors });
@@ -531,6 +922,14 @@ export default {
       }
       if (request.method === "GET" && url.pathname === "/config") {
         return await handleConfig(env);
+      }
+      if (url.pathname === "/discord/reset-hwid") {
+        if (request.method !== "POST") return json({ ok: false, message: "method not allowed" }, 405);
+        return await handleDiscordResetHwid(request, env);
+      }
+      if (url.pathname === "/discord/interactions") {
+        if (request.method !== "POST") return json({ ok: false, message: "method not allowed" }, 405);
+        return await handleDiscordInteraction(request, env, ctx);
       }
       if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
         return html(WELCOME_HTML);

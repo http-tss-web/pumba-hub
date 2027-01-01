@@ -43,6 +43,8 @@ Aturan:
 |---|---|---|
 | Chop a Tree and Grow an Egg | 86473586185495 | `main/chop_egg.lua` |
 | Anime Pixel Legends | 127888232241302 | `main/anime_pixel.lua` |
+| 99 Nights in the Forest | 126509999114328 | `main/99nights.lua` |
+| Last Warzone | 93424865142343 | `main/lastwarzone.lua` |
 
 Daftar live: `GET https://<worker>/games`
 
